@@ -24,7 +24,8 @@ namespace VClone.UI.Assets
 
         private const float RingCenter = RingCanvasSize * 0.5f;
         private const float RingRadius = 68f;
-        private const float RingThickness = 18f;
+        private const float TrackThickness = 18.5f;
+        private const float FillThickness = 15.8f;
 
         private static readonly Color PuckDarkGlyph = Color.FromArgb(245, 20, 24, 22);
 
@@ -75,7 +76,7 @@ namespace VClone.UI.Assets
                 using (Graphics g = CreateGraphics(bmp))
                 {
                     float d = RingRadius * 2f;
-                    using (var trackPen = new Pen(Color.FromArgb(95, 255, 255, 255), RingThickness))
+                    using (var trackPen = new Pen(Color.FromArgb(95, 255, 255, 255), TrackThickness))
                         g.DrawEllipse(trackPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
                 }
 
@@ -92,7 +93,8 @@ namespace VClone.UI.Assets
                 using (Graphics g = CreateGraphics(bmp))
                 {
                     float d = RingRadius * 2f;
-                    using (var segPen = new Pen(Color.White, RingThickness)
+                    // slightly thinner than track so overlapping slices sit flush without blooming out
+                    using (var segPen = new Pen(Color.White, FillThickness)
                     {
                         StartCap = LineCap.Round,
                         EndCap = LineCap.Round

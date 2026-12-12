@@ -27,6 +27,14 @@ namespace VClone.Unlock
         private static readonly Vector3 TrevorContactPos = new Vector3(1196.4f, -3253.5f, 7.10f);
         private const float TrevorContactHeading = 90f;
 
+        private static readonly char[,] DialpadGrid =
+        {
+            { '1', '2', '3' },
+            { '4', '5', '6' },
+            { '7', '8', '9' },
+            { '*', '0', '#' }
+        };
+
         private enum CallSequenceStage
         {
             Idle,
@@ -37,8 +45,12 @@ namespace VClone.Unlock
 
         private readonly UnlockSaveStore _store = new UnlockSaveStore();
 
-        private string _dialBuffer = string.Empty;
+        private string _keyDialBuffer = string.Empty;
+        private string _padDialBuffer = string.Empty;
         private bool _phoneWasOpen;
+        private bool _inDialpad;
+        private int _padRow;
+        private int _padCol;
 
         private CallSequenceStage _callStage;
         private PlayableCharacter _callCharacter;
@@ -67,41 +79,32 @@ namespace VClone.Unlock
             Ped player = Game.Player.Character;
             PlayableCharacter character = CharacterTheme.Identify(player);
 
-            if (character != PlayableCharacter.Michael && character != PlayableCharacter.Trevor)
-                return;
-
-            if (_store.IsUnlocked(character) || _callStage != CallSequenceStage.Idle)
-                return;
-
-            if (!IsInGamePhoneOpen(player))
+            if (!CanTriggerUnlockCall(character) || !IsPhoneOpen(player))
                 return;
 
             char digit = MapKeyToDigit(key);
             if (digit != '\0')
             {
-                _dialBuffer += digit;
-                if (_dialBuffer.Length > 12)
-                    _dialBuffer = _dialBuffer.Substring(_dialBuffer.Length - 12);
+                _keyDialBuffer = AppendDigit(_keyDialBuffer, digit);
                 return;
             }
 
-            if (key == Keys.Back && _dialBuffer.Length > 0)
+            if (key == Keys.Back && _keyDialBuffer.Length > 0)
             {
-                _dialBuffer = _dialBuffer.Substring(0, _dialBuffer.Length - 1);
+                _keyDialBuffer = _keyDialBuffer.Substring(0, _keyDialBuffer.Length - 1);
                 return;
             }
 
-            // space = call on gta pc dialpad, enter also supported just in case
-            if ((key == Keys.Space || key == Keys.Enter) && _dialBuffer.EndsWith(SecretNumber))
+            if ((key == Keys.Space || key == Keys.Enter) && _keyDialBuffer.EndsWith(SecretNumber))
             {
-                _dialBuffer = string.Empty;
+                ResetDialBuffers();
                 StartSecretCallSequence(character);
             }
         }
 
         public void Tick(Ped player, PlayableCharacter character)
         {
-            TrackPhoneOpenState(player);
+            TrackDialpadNavigation(player, character);
 
             if (_callStage != CallSequenceStage.Idle)
             {
@@ -125,24 +128,107 @@ namespace VClone.Unlock
             DeleteDownloadPhone();
             RemoveBlip();
             DespawnHackerPed();
+            ResetDialBuffers();
             _downloading = false;
             _callStage = CallSequenceStage.Idle;
         }
 
-        private void TrackPhoneOpenState(Ped player)
+        // tracks both arrow-key/dpad dialpad navigation and mouse/space call button
+        private void TrackDialpadNavigation(Ped player, PlayableCharacter character)
         {
-            bool open = player != null && player.Exists() && IsInGamePhoneOpen(player);
-            if (!open && _phoneWasOpen)
-                _dialBuffer = string.Empty;
+            bool phoneOpen = player != null && player.Exists() && IsPhoneOpen(player);
+            if (!phoneOpen)
+            {
+                if (_phoneWasOpen)
+                    ResetDialBuffers();
 
-            _phoneWasOpen = open;
+                _phoneWasOpen = false;
+                return;
+            }
+
+            _phoneWasOpen = true;
+            if (!CanTriggerUnlockCall(character))
+                return;
+
+            bool contactsRunning = IsScriptRunning("appcontacts");
+            if (!contactsRunning)
+            {
+                _inDialpad = false;
+                _padDialBuffer = string.Empty;
+                return;
+            }
+
+            bool callBtnPressed = Game.IsControlJustPressed(Control.PhoneExtraOption);
+
+            if (!_inDialpad)
+            {
+                if (callBtnPressed)
+                {
+                    if (_keyDialBuffer.EndsWith(SecretNumber))
+                    {
+                        ResetDialBuffers();
+                        StartSecretCallSequence(character);
+                        return;
+                    }
+
+                    // space inside contacts opens the 3x4 keypad with cursor on 1
+                    _inDialpad = true;
+                    _padRow = 0;
+                    _padCol = 0;
+                    _padDialBuffer = string.Empty;
+                }
+                return;
+            }
+
+            if (Game.IsControlJustPressed(Control.PhoneUp))
+                _padRow = (_padRow + 3) % 4;
+            else if (Game.IsControlJustPressed(Control.PhoneDown))
+                _padRow = (_padRow + 1) % 4;
+            else if (Game.IsControlJustPressed(Control.PhoneLeft))
+                _padCol = (_padCol + 2) % 3;
+            else if (Game.IsControlJustPressed(Control.PhoneRight))
+                _padCol = (_padCol + 1) % 3;
+
+            if (Game.IsControlJustPressed(Control.PhoneSelect))
+                _padDialBuffer = AppendDigit(_padDialBuffer, DialpadGrid[_padRow, _padCol]);
+
+            if (Game.IsControlJustPressed(Control.PhoneCancel))
+            {
+                if (_padDialBuffer.Length > 0)
+                    _padDialBuffer = _padDialBuffer.Substring(0, _padDialBuffer.Length - 1);
+                else
+                    _inDialpad = false;
+            }
+
+            if (callBtnPressed && (_padDialBuffer.EndsWith(SecretNumber) || _keyDialBuffer.EndsWith(SecretNumber)))
+            {
+                ResetDialBuffers();
+                StartSecretCallSequence(character);
+            }
+        }
+
+        private bool CanTriggerUnlockCall(PlayableCharacter character)
+        {
+            if (character != PlayableCharacter.Michael && character != PlayableCharacter.Trevor)
+                return false;
+
+            return !_store.IsUnlocked(character) && _callStage == CallSequenceStage.Idle;
+        }
+
+        private void ResetDialBuffers()
+        {
+            _keyDialBuffer = string.Empty;
+            _padDialBuffer = string.Empty;
+            _inDialpad = false;
+            _padRow = 0;
+            _padCol = 0;
         }
 
         private void StartSecretCallSequence(PlayableCharacter character)
         {
             _callCharacter = character;
             _callStage = CallSequenceStage.FirstBeep;
-            _callNextAt = Game.GameTime + 120;
+            _callNextAt = Game.GameTime + 80;
         }
 
         private void TickSecretCallSequence(Ped player)
@@ -155,15 +241,16 @@ namespace VClone.Unlock
             switch (_callStage)
             {
                 case CallSequenceStage.FirstBeep:
+                    // kill vanilla busy-tone call early before playing our own beep-beep
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
                     _callStage = CallSequenceStage.SecondBeep;
-                    _callNextAt = Game.GameTime + 280;
+                    _callNextAt = Game.GameTime + 260;
                     break;
 
                 case CallSequenceStage.SecondBeep:
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
                     _callStage = CallSequenceStage.HangUp;
-                    _callNextAt = Game.GameTime + 320;
+                    _callNextAt = Game.GameTime + 300;
                     break;
 
                 case CallSequenceStage.HangUp:
@@ -267,7 +354,6 @@ namespace VClone.Unlock
                 return;
             }
 
-            // snap ped cleanly onto ground z so he never floats
             var outZ = new OutputArgument();
             float spawnZ = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD, pos.X, pos.Y, pos.Z + 2.0f, outZ, false)
                 ? outZ.GetResult<float>()
@@ -446,13 +532,23 @@ namespace VClone.Unlock
             _hackerOwner = PlayableCharacter.None;
         }
 
-        private static bool IsInGamePhoneOpen(Ped player)
+        private static bool IsPhoneOpen(Ped player)
         {
-            if (Function.Call<bool>(Hash.IS_PED_RUNNING_MOBILE_PHONE_TASK, player.Handle))
-                return true;
+            return IsScriptRunning("cellphone_flashhand")
+                || IsScriptRunning("appcontacts")
+                || Function.Call<bool>(Hash.IS_PED_RUNNING_MOBILE_PHONE_TASK, player.Handle);
+        }
 
-            int contactsHash = Game.GenerateHash("appcontacts");
-            return Function.Call<int>(Hash.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH, contactsHash) > 0;
+        private static bool IsScriptRunning(string scriptName)
+        {
+            int hash = Game.GenerateHash(scriptName);
+            return Function.Call<int>(Hash.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH, hash) > 0;
+        }
+
+        private static string AppendDigit(string buffer, char digit)
+        {
+            string next = buffer + digit;
+            return next.Length > 12 ? next.Substring(next.Length - 12) : next;
         }
 
         private static char MapKeyToDigit(Keys key)
