@@ -14,8 +14,9 @@ namespace VClone
         private const float DoorOpenThreshold = 0.08f;
 
         private static readonly int BuffaloSHash = Game.GenerateHash("buffalo2");
+        private static bool _poolScanBroken;
 
-        // TODO: move these to a VClone.ini later
+        // keep tier list arond for chopshop pricing later
         private static readonly HashSet<int> LuxuryWhitelist = HashModels(
             "superd", "cognoscenti", "cognoscenti2", "cog55", "cog552",
             "schafter2", "schafter3", "schafter4", "schafter5", "schafter6",
@@ -61,7 +62,7 @@ namespace VClone
 
         public static bool CanTargetForEntry(Vehicle vehicle, ISet<int> ignoredHandles)
         {
-            if (!IsHighTier(vehicle))
+            if (vehicle == null || !vehicle.Exists() || !vehicle.IsAlive || !vehicle.Model.IsCar)
                 return false;
 
             if (ignoredHandles != null && ignoredHandles.Contains(vehicle.Handle))
@@ -73,14 +74,12 @@ namespace VClone
             if (IsMissionRestricted(vehicle.LockStatus) || IsLastDrivenUnlockedCar(vehicle))
                 return false;
 
-            // story mode parks franklin's own Buffalo S unlocked in the driveway
+            // skip franklins own buffalo in drivway
             if (IsFranklinsPersonalBuffalo(vehicle))
                 return false;
 
-            return IsDriverEntryIntact(vehicle);
+            return HasClosedDoorAndIntactWindow(vehicle);
         }
-
-        private static bool _poolScanBroken;
 
         public static Vehicle FindClosestTarget(Ped franklin, float maxDoorDist, ISet<int> ignoredHandles)
         {
@@ -96,12 +95,23 @@ namespace VClone
                 }
                 catch
                 {
-                    // old SHVDN 3.6.0 builds fail pool memory scan on newer GTA patches; fall back to natives
                     _poolScanBroken = true;
                 }
             }
 
             return FindViaNativeProbe(franklin, playerPos, maxDoorDist, searchRadius, ignoredHandles);
+        }
+
+        public static Vector3 GetDriverDoorWorldPos(Vehicle vehicle)
+        {
+            int bone = Function.Call<int>(Hash.GET_ENTITY_BONE_INDEX_BY_NAME, vehicle.Handle, "handle_dside_f");
+            if (bone == -1)
+                bone = Function.Call<int>(Hash.GET_ENTITY_BONE_INDEX_BY_NAME, vehicle.Handle, "door_dside_f");
+
+            if (bone != -1)
+                return Function.Call<Vector3>(Hash.GET_WORLD_POSITION_OF_ENTITY_BONE, vehicle.Handle, bone);
+
+            return vehicle.GetOffsetPosition(new Vector3(-0.95f, 0.0f, 0.0f));
         }
 
         private static Vehicle PickBestCandidate(
@@ -112,7 +122,7 @@ namespace VClone
         {
             Vehicle chosen = null;
             float chosenDist = maxDoorDist;
-            float nearestRegularDoor = float.MaxValue;
+            float nearestUnlockedDoor = float.MaxValue;
 
             foreach (Vehicle veh in candidates)
             {
@@ -129,13 +139,13 @@ namespace VClone
                         chosenDist = doorDist;
                     }
                 }
-                else if (doorDist < nearestRegularDoor)
+                else if (doorDist < nearestUnlockedDoor)
                 {
-                    nearestRegularDoor = doorDist;
+                    nearestUnlockedDoor = doorDist;
                 }
             }
 
-            if (chosen != null && nearestRegularDoor + 0.3f < chosenDist)
+            if (chosen != null && nearestUnlockedDoor + 0.3f < chosenDist)
                 return null;
 
             return chosen;
@@ -184,29 +194,6 @@ namespace VClone
             return doorDist <= maxDoorDist ? candidate : null;
         }
 
-        public static Vector3 GetDriverDoorWorldPos(Vehicle vehicle)
-        {
-            int bone = Function.Call<int>(Hash.GET_ENTITY_BONE_INDEX_BY_NAME, vehicle.Handle, "handle_dside_f");
-            if (bone == -1)
-                bone = Function.Call<int>(Hash.GET_ENTITY_BONE_INDEX_BY_NAME, vehicle.Handle, "door_dside_f");
-
-            if (bone != -1)
-                return Function.Call<Vector3>(Hash.GET_WORLD_POSITION_OF_ENTITY_BONE, vehicle.Handle, bone);
-
-            return vehicle.GetOffsetPosition(new Vector3(-0.95f, 0.0f, 0.0f));
-        }
-
-        public static string GetReadableName(Vehicle vehicle)
-        {
-            string gameName = Function.Call<string>(Hash.GET_DISPLAY_NAME_FROM_VEHICLE_MODEL, vehicle.Model.Hash);
-            string localized = Game.GetLocalizedString(gameName);
-
-            if (string.IsNullOrWhiteSpace(localized) || localized == "CARNOTFOUND")
-                return gameName ?? "VEHICLE";
-
-            return localized;
-        }
-
         private static bool IsParkedAndEmpty(Vehicle vehicle)
         {
             if (vehicle.Speed >= MaxParkedSpeed || vehicle.IsEngineRunning)
@@ -231,9 +218,13 @@ namespace VClone
                 || vehicle.LockStatus == VehicleLockStatus.None;
         }
 
-        private static bool IsDriverEntryIntact(Vehicle vehicle)
+        private static bool HasClosedDoorAndIntactWindow(Vehicle vehicle)
         {
             int handle = vehicle.Handle;
+
+            // skip caddy/dune etc with no real door or windw
+            if (Function.Call<int>(Hash.GET_ENTITY_BONE_INDEX_BY_NAME, handle, "door_dside_f") == -1)
+                return false;
 
             if (Function.Call<float>(Hash.GET_VEHICLE_DOOR_ANGLE_RATIO, handle, DriverDoorIndex) > DoorOpenThreshold)
                 return false;
@@ -241,7 +232,6 @@ namespace VClone
             if (Function.Call<bool>(Hash.IS_VEHICLE_DOOR_DAMAGED, handle, DriverDoorIndex))
                 return false;
 
-            // NOTE: might want to check convertible roof state later if cabrios act weird here
             return Function.Call<bool>(Hash.IS_VEHICLE_WINDOW_INTACT, handle, DriverWindowIndex);
         }
 
