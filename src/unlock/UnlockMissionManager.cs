@@ -40,7 +40,8 @@ namespace VClone.Unlock
             Idle,
             FirstBeep,
             SecondBeep,
-            HangUp
+            HangUp,
+            ClosingPhone
         }
 
         private readonly UnlockSaveStore _store = new UnlockSaveStore();
@@ -55,6 +56,7 @@ namespace VClone.Unlock
         private CallSequenceStage _callStage;
         private PlayableCharacter _callCharacter;
         private int _callNextAt;
+        private int _closePhoneUntil;
 
         private PlayableCharacter _blipOwner = PlayableCharacter.None;
         private Blip _activeBlip;
@@ -226,13 +228,36 @@ namespace VClone.Unlock
 
         private void StartSecretCallSequence(PlayableCharacter character)
         {
+            // kill appcontacts right away so gta never starts its looping busy beep tone
+            Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
+
             _callCharacter = character;
             _callStage = CallSequenceStage.FirstBeep;
-            _callNextAt = Game.GameTime + 80;
+            _callNextAt = Game.GameTime + 60;
         }
 
         private void TickSecretCallSequence(Ped player)
         {
+            if (_callStage == CallSequenceStage.ClosingPhone)
+            {
+                if (IsScriptRunning("cellphone_flashhand") && Game.GameTime < _closePhoneUntil)
+                {
+                    // pulse PhoneCancel so cellphone_controller puts the phone away cleanly
+                    Function.Call(Hash.SET_CONTROL_VALUE_NEXT_FRAME, 0, (int)Control.PhoneCancel, 1.0f);
+                    return;
+                }
+
+                Function.Call(Hash.DESTROY_MOBILE_PHONE);
+                if (player != null && player.Exists())
+                {
+                    Function.Call(Hash.TASK_USE_MOBILE_PHONE, player.Handle, false);
+                    Function.Call(Hash.CLEAR_PED_SECONDARY_TASK, player.Handle);
+                }
+
+                _callStage = CallSequenceStage.Idle;
+                return;
+            }
+
             if (Game.GameTime < _callNextAt)
                 return;
 
@@ -241,23 +266,20 @@ namespace VClone.Unlock
             switch (_callStage)
             {
                 case CallSequenceStage.FirstBeep:
-                    // kill vanilla busy-tone call early before playing our own beep-beep
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
                     _callStage = CallSequenceStage.SecondBeep;
-                    _callNextAt = Game.GameTime + 260;
+                    _callNextAt = Game.GameTime + 250;
                     break;
 
                 case CallSequenceStage.SecondBeep:
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
                     _callStage = CallSequenceStage.HangUp;
-                    _callNextAt = Game.GameTime + 300;
+                    _callNextAt = Game.GameTime + 260;
                     break;
 
                 case CallSequenceStage.HangUp:
+                    Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
-                    Function.Call(Hash.DESTROY_MOBILE_PHONE);
-                    if (player != null && player.Exists())
-                        Function.Call(Hash.TASK_USE_MOBILE_PHONE, player.Handle, false);
 
                     bool alreadyActive = _store.IsMissionActive(_callCharacter);
                     _store.SetMissionActive(_callCharacter);
@@ -272,7 +294,9 @@ namespace VClone.Unlock
                         : $"~b~Unknown:~s~ Location marked in {locationText}. Come get the app.";
 
                     Notification.Show(msg);
-                    _callStage = CallSequenceStage.Idle;
+
+                    _closePhoneUntil = Game.GameTime + 400;
+                    _callStage = CallSequenceStage.ClosingPhone;
                     break;
             }
         }
