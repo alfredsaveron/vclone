@@ -26,11 +26,16 @@ namespace VClone
         }
 
         private readonly EntryPromptMenu _doorPrompt = new EntryPromptMenu();
+        private readonly KeyCloneMinigame _clonerMinigame = new KeyCloneMinigame();
         private readonly HashSet<int> _clonedVehicles = new HashSet<int>();
 
         private Vehicle _nearbyTarget;
         private int _nextTargetScanAt;
         private int _nextCleanupAt;
+
+        private int _fobBlinkHandle = -1;
+        private int _fobBlinkStep;
+        private int _fobBlinkNextAt;
 
         private int _smashTargetHandle = -1;
         private int _smashGraceUntil;
@@ -43,16 +48,41 @@ namespace VClone
         public MainScript()
         {
             Tick += OnTick;
+            Aborted += OnAborted;
+        }
+
+        private void OnAborted(object sender, EventArgs e)
+        {
+            _clonerMinigame.AbortImmediate(Game.Player.Character);
         }
 
         private void OnTick(object sender, EventArgs e)
         {
             FlushDespawnedVehicles();
+            TickFobLightBlink();
 
             Ped player = Game.Player.Character;
             if (!CanRunInteraction(player))
             {
+                if (_clonerMinigame.IsActive)
+                    _clonerMinigame.AbortImmediate(player);
+
                 ResetInteractionState();
+                return;
+            }
+
+            if (_clonerMinigame.IsActive)
+            {
+                Vehicle cloneTarget = _clonerMinigame.TargetVehicle;
+                MinigameOutcome outcome = _clonerMinigame.UpdateAndDraw(player);
+                if (outcome == MinigameOutcome.Succeeded)
+                {
+                    CompleteClonedEntry(player, cloneTarget);
+                }
+                else if (outcome == MinigameOutcome.Cancelled)
+                {
+                    _doorPrompt.SetCooldown(300);
+                }
                 return;
             }
 
@@ -135,8 +165,8 @@ namespace VClone
 
         private void BeginKeyClone(Ped player, Vehicle target)
         {
-            // todo: phone prop + radial minigmae next
-            GTA.UI.Screen.ShowSubtitle("Clone Key selected - minigame wiring up next.", 2000);
+            _nearbyTarget = null;
+            _clonerMinigame.Start(player, target);
         }
 
         // disarm alarm + skip hotwire when key is cloned
@@ -145,13 +175,55 @@ namespace VClone
             if (target == null || !target.Exists())
                 return;
 
-            _clonedVehicles.Add(target.Handle);
+            int handle = target.Handle;
+            _clonedVehicles.Add(handle);
 
-            Function.Call(Hash.SET_VEHICLE_ALARM, target.Handle, false);
-            Function.Call(Hash.SET_VEHICLE_NEEDS_TO_BE_HOTWIRED, target.Handle, false);
+            // mark persistent so despawn doesnt eat cloned car before chopshop
+            target.IsPersistent = true;
+
+            Function.Call(Hash.SET_VEHICLE_ALARM, handle, false);
+            Function.Call(Hash.SET_VEHICLE_NEEDS_TO_BE_HOTWIRED, handle, false);
             target.LockStatus = VehicleLockStatus.Unlocked;
 
-            Function.Call(Hash.TASK_ENTER_VEHICLE, player.Handle, target.Handle, -1, -1, 1.0f, 1, 0);
+            StartFobLightBlink(handle);
+            Function.Call(Hash.TASK_ENTER_VEHICLE, player.Handle, handle, -1, -1, 1.0f, 1, 0);
+        }
+
+        // quick double headlight flash like real keyfob unlock
+        private void StartFobLightBlink(int vehicleHandle)
+        {
+            _fobBlinkHandle = vehicleHandle;
+            _fobBlinkStep = 0;
+            _fobBlinkNextAt = Game.GameTime;
+        }
+
+        private void TickFobLightBlink()
+        {
+            if (_fobBlinkHandle == -1 || Game.GameTime < _fobBlinkNextAt)
+                return;
+
+            if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _fobBlinkHandle))
+            {
+                _fobBlinkHandle = -1;
+                return;
+            }
+
+            bool lightsOn = _fobBlinkStep % 2 == 0;
+            Function.Call(Hash.SET_VEHICLE_LIGHTS, _fobBlinkHandle, lightsOn ? 2 : 0);
+            Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 0, lightsOn);
+            Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 1, lightsOn);
+
+            _fobBlinkStep++;
+            if (_fobBlinkStep >= 4)
+            {
+                Function.Call(Hash.SET_VEHICLE_LIGHTS, _fobBlinkHandle, 0);
+                Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 0, false);
+                Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 1, false);
+                _fobBlinkHandle = -1;
+                return;
+            }
+
+            _fobBlinkNextAt = Game.GameTime + 110;
         }
 
         private void StartSmashWindowEntry(Ped player, Vehicle target)

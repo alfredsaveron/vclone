@@ -17,18 +17,11 @@ namespace VClone
 
     public sealed class EntryPromptMenu
     {
-        private const float BadgeDrawSize = 64.8f;
-        private const float TextOffsetX = 66f;
-        private const float Row1TextOffsetY = 3.5f;
-        private const float Row2TextOffsetY = 34.8f;
-        private const float LabelScale = 0.40f;
+        private const float SpriteDrawWidth = 192f;
+        private const float SpriteDrawHeight = 64.8f;
 
-        private static readonly Color LabelColor = Color.FromArgb(255, 244, 248, 244);
-
-        private CustomSprite _keyboardBadges;
-        private CustomSprite _gamepadBadges;
-        private TextElement _cloneLabel;
-        private TextElement _smashLabel;
+        private CustomSprite _keyboardPrompt;
+        private CustomSprite _gamepadPrompt;
         private bool _assetsReady;
         private int _inputCooldownUntil;
 
@@ -68,49 +61,18 @@ namespace VClone
 
             PromptAssetGenerator.EnsureAssets(out string kbPath, out string padPath);
 
-            var size = new SizeF(BadgeDrawSize, BadgeDrawSize);
-            _keyboardBadges = new CustomSprite(kbPath, size, PointF.Empty, Color.White);
-            _gamepadBadges = new CustomSprite(padPath, size, PointF.Empty, Color.White);
-
-            // chalet london = vanilla gta subtitle font
-            _cloneLabel = new TextElement(
-                "Clone Key",
-                PointF.Empty,
-                LabelScale,
-                LabelColor,
-                GTA.UI.Font.ChaletLondon,
-                Alignment.Left,
-                shadow: true,
-                outline: true
-            );
-
-            _smashLabel = new TextElement(
-                "Smash Window",
-                PointF.Empty,
-                LabelScale,
-                LabelColor,
-                GTA.UI.Font.ChaletLondon,
-                Alignment.Left,
-                shadow: true,
-                outline: true
-            );
-
+            var size = new SizeF(SpriteDrawWidth, SpriteDrawHeight);
+            _keyboardPrompt = new CustomSprite(kbPath, size, PointF.Empty, Color.White);
+            _gamepadPrompt = new CustomSprite(padPath, size, PointF.Empty, Color.White);
             _assetsReady = true;
         }
 
         private void DrawAtDoorHandle(Vehicle vehicle, bool usingKeyboard)
         {
             PointF origin = ProjectHandleToCanvas(vehicle);
-
-            CustomSprite badges = usingKeyboard ? _keyboardBadges : _gamepadBadges;
-            badges.Position = origin;
-            badges.ScaledDraw();
-
-            _cloneLabel.Position = new PointF(origin.X + TextOffsetX, origin.Y + Row1TextOffsetY);
-            _cloneLabel.ScaledDraw();
-
-            _smashLabel.Position = new PointF(origin.X + TextOffsetX, origin.Y + Row2TextOffsetY);
-            _smashLabel.ScaledDraw();
+            CustomSprite sprite = usingKeyboard ? _keyboardPrompt : _gamepadPrompt;
+            sprite.Position = origin;
+            sprite.ScaledDraw();
         }
 
         private static PointF ProjectHandleToCanvas(Vehicle vehicle)
@@ -135,8 +97,8 @@ namespace VClone
             float x = onScreen ? outX.GetResult<float>() * canvasW - 16f : canvasW * 0.54f;
             float y = onScreen ? outY.GetResult<float>() * canvasH - 22f : canvasH * 0.48f;
 
-            x = Math.Max(24f, Math.Min(canvasW - 210f, x));
-            y = Math.Max(36f, Math.Min(canvasH - BadgeDrawSize - 36f, y));
+            x = Math.Max(24f, Math.Min(canvasW - SpriteDrawWidth - 24f, x));
+            y = Math.Max(36f, Math.Min(canvasH - SpriteDrawHeight - 36f, y));
 
             return new PointF(x, y);
         }

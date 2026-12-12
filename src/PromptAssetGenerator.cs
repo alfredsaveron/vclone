@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -8,13 +9,10 @@ namespace VClone
 {
     internal static class PromptAssetGenerator
     {
-        public const int CanvasWidth = 216;
+        public const int CanvasWidth = 640;
         public const int CanvasHeight = 216;
 
-        // bump ver so shvdn reloads png cache
-        private const string AssetVersion = "v2";
-
-        private static readonly Color ShadowColor = Color.FromArgb(105, 0, 0, 0);
+        private static readonly Color ShadowColor = Color.FromArgb(115, 0, 0, 0);
         private static readonly Color DarkOutline = Color.FromArgb(255, 18, 22, 20);
         private static readonly Color KeyBadgeFill = Color.FromArgb(255, 236, 240, 238);
         private static readonly Color KeyBadgeInnerRing = Color.FromArgb(175, 38, 46, 42);
@@ -22,23 +20,38 @@ namespace VClone
         private static readonly Color FranklinGreen = Color.FromArgb(255, 92, 214, 122);
         private static readonly Color FranklinGreenRim = Color.FromArgb(105, 92, 214, 122);
         private static readonly Color FranklinGreenTint = Color.FromArgb(48, 92, 214, 122);
+        private static readonly Color LabelWhite = Color.FromArgb(255, 244, 248, 244);
 
         public static void EnsureAssets(out string keyboardSpritePath, out string gamepadSpritePath)
         {
             string dir = Path.Combine(Path.GetTempPath(), "VClone_HUD");
             Directory.CreateDirectory(dir);
+            CleanupOldCache(dir);
 
-            keyboardSpritePath = Path.Combine(dir, $"door_badges_kb_{AssetVersion}.png");
-            gamepadSpritePath = Path.Combine(dir, $"door_badges_pad_{AssetVersion}.png");
+            // unique tag per reload so insert key in-game alwys grabs fresh png
+            string reloadTag = unchecked((uint)Environment.TickCount).ToString("x");
+            keyboardSpritePath = Path.Combine(dir, $"door_prompt_kb_{reloadTag}.png");
+            gamepadSpritePath = Path.Combine(dir, $"door_prompt_pad_{reloadTag}.png");
 
-            if (!File.Exists(keyboardSpritePath))
-                RenderBadgeSheet(keyboardSpritePath, isGamepad: false);
-
-            if (!File.Exists(gamepadSpritePath))
-                RenderBadgeSheet(gamepadSpritePath, isGamepad: true);
+            RenderPromptSheet(keyboardSpritePath, isGamepad: false);
+            RenderPromptSheet(gamepadSpritePath, isGamepad: true);
         }
 
-        private static void RenderBadgeSheet(string outputPath, bool isGamepad)
+        private static void CleanupOldCache(string dir)
+        {
+            try
+            {
+                foreach (string oldFile in Directory.GetFiles(dir, "door_*.png"))
+                {
+                    try { File.Delete(oldFile); } catch { }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static void RenderPromptSheet(string outputPath, bool isGamepad)
         {
             using (var bmp = new Bitmap(CanvasWidth, CanvasHeight, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
@@ -53,14 +66,18 @@ namespace VClone
                 const float row2Y = 160f;
                 const float keyBadgeX = 54f;
                 const float iconBadgeX = 154f;
+                const float labelLeftX = 216f;
 
+                // bake text into same sprite so camera rotation doesnt lag text 1 frame behind icons
                 DrawInputBadge(g, keyBadgeX, row1Y, isGamepad, isTopRow: true);
                 DrawIconCircleBase(g, iconBadgeX, row1Y);
                 DrawPhoneSignalGlyph(g, iconBadgeX, row1Y);
+                DrawCleanHudLabel(g, "CLONE KEY", labelLeftX, row1Y);
 
                 DrawInputBadge(g, keyBadgeX, row2Y, isGamepad, isTopRow: false);
                 DrawIconCircleBase(g, iconBadgeX, row2Y);
                 DrawCrackedWindowGlyph(g, iconBadgeX, row2Y);
+                DrawCleanHudLabel(g, "SMASH WINDOW", labelLeftX, row2Y);
 
                 bmp.Save(outputPath, ImageFormat.Png);
             }
@@ -106,7 +123,7 @@ namespace VClone
 
         private static void DrawCenteredKeyLetter(Graphics g, string letter, float cx, float cy)
         {
-            using (var family = new FontFamily("Arial"))
+            using (var family = new FontFamily("Segoe UI"))
             using (var path = new GraphicsPath())
             using (var brush = new SolidBrush(DarkOutline))
             {
@@ -198,6 +215,39 @@ namespace VClone
             }
 
             FillCircle(g, FranklinGreen, hit.X, hit.Y, 2.6f);
+        }
+
+        private static void DrawCleanHudLabel(Graphics g, string text, float leftX, float centerY)
+        {
+            using (var family = new FontFamily("Segoe UI"))
+            using (var path = new GraphicsPath())
+            {
+                path.AddString(text, family, (int)FontStyle.Bold, 41f, PointF.Empty, StringFormat.GenericTypographic);
+
+                RectangleF bounds = path.GetBounds();
+                using (var place = new Matrix())
+                {
+                    float dx = leftX - bounds.Left;
+                    float dy = centerY - (bounds.Top + bounds.Height * 0.5f);
+                    place.Translate(dx, dy);
+                    path.Transform(place);
+                }
+
+                using (var shadowPath = (GraphicsPath)path.Clone())
+                using (var shadowShift = new Matrix())
+                using (var shadowPen = new Pen(ShadowColor, 7f) { LineJoin = LineJoin.Round })
+                {
+                    shadowShift.Translate(2f, 2.5f);
+                    shadowPath.Transform(shadowShift);
+                    g.DrawPath(shadowPen, shadowPath);
+                }
+
+                using (var outlinePen = new Pen(DarkOutline, 5.5f) { LineJoin = LineJoin.Round })
+                    g.DrawPath(outlinePen, path);
+
+                using (var fillBrush = new SolidBrush(LabelWhite))
+                    g.FillPath(fillBrush, path);
+            }
         }
 
         private static GraphicsPath BuildRoundedRect(float x, float y, float w, float h, float r)
