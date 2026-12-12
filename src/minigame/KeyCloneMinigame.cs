@@ -29,10 +29,10 @@ namespace VClone.Minigame
         private const float PuckDrawSize = 18.5f;
         private const float MaxPuckOffset = 8.8f;
 
-        private const float BodySliceHalfDeg = 3.3f;
-        private const float BodySliceStepDeg = 5.0f;
-        private const float MicroSliceHalfDeg = 0.9f;
-        private const float MicroSliceStepDeg = 1.3f;
+        private const float BodySliceHalfDeg = 4.4f;
+        private const float BodySliceStepDeg = 2.8f;
+        private const float MicroSliceHalfDeg = 1.1f;
+        private const float MicroSliceStepDeg = 0.8f;
 
         private const float MouseSensitivity = 3.2f;
         private const float MinActiveTilt = 0.42f;
@@ -105,6 +105,9 @@ namespace VClone.Minigame
             int modelHash = Game.GenerateHash("prop_player_phone_01");
             Function.Call(Hash.REQUEST_MODEL, modelHash);
 
+            // franklin phone app boot chime
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Accept", "Phone_SoundSet_Franklin", true);
+
             IsActive = true;
         }
 
@@ -137,7 +140,7 @@ namespace VClone.Minigame
 
             if (WasCancelPressed())
             {
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "BACK", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Put_Away", "Phone_SoundSet_Franklin", true);
                 BeginPutAway(franklin, MinigameOutcome.Cancelled);
                 return MinigameOutcome.Running;
             }
@@ -156,7 +159,7 @@ namespace VClone.Minigame
             {
                 _progress = 1.0f;
                 _displayProgress = 1.0f;
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hack_Success", "DLC_HEIST_BIOLAB_PREP_HACKING_SOUNDS", true);
                 BeginPutAway(franklin, MinigameOutcome.Succeeded);
             }
 
@@ -334,12 +337,19 @@ namespace VClone.Minigame
             if (_aimMagnitude < MinActiveTilt)
                 return;
 
-            int beepInterval = insideSweet ? 115 : (insideWarm ? 260 : 600);
+            // distinct electronic capture pulse on sweet spot vs soft phone radar tick while scanning
+            int beepInterval = insideSweet ? 95 : (insideWarm ? 230 : 520);
             if (Game.GameTime >= _nextBeepAt)
             {
                 _nextBeepAt = Game.GameTime + beepInterval;
-                string sound = insideSweet ? "NAV_LEFT_RIGHT" : "NAV_UP_DOWN";
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, sound, "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                if (insideSweet)
+                {
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "PIN_BUTTON", "ATM_SOUNDS", true);
+                }
+                else
+                {
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Navigate", "Phone_SoundSet_Franklin", true);
+                }
             }
         }
 

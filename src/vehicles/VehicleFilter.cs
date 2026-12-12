@@ -237,7 +237,8 @@ namespace VClone.Vehicles
 
         private static bool IsFranklinsPersonalBuffalo(Vehicle vehicle)
         {
-            if (vehicle.Model.Hash != BuffaloSHash || !vehicle.IsPersistent)
+            // dont check IsPersistent here bc gta clears it on franklins buffalo once he drives another car
+            if (vehicle.Model.Hash != BuffaloSHash)
                 return false;
 
             string plate = Function.Call<string>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT, vehicle.Handle)?.Trim();
@@ -247,7 +248,13 @@ namespace VClone.Vehicles
                 return true;
             }
 
-            return vehicle.LockStatus == VehicleLockStatus.Unlocked;
+            if (vehicle.PreviouslyOwnedByPlayer &&
+                (vehicle.LockStatus == VehicleLockStatus.Unlocked || vehicle.LockStatus == VehicleLockStatus.None))
+            {
+                return true;
+            }
+
+            return vehicle.IsPersistent && vehicle.LockStatus == VehicleLockStatus.Unlocked;
         }
 
         private static HashSet<int> HashModels(params string[] names)

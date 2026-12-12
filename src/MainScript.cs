@@ -33,9 +33,9 @@ namespace VClone
 
         private void OnTick(object sender, EventArgs e)
         {
-            _entryController.TickBackground();
-
             Ped player = Game.Player.Character;
+            _entryController.TickBackground(player);
+
             if (!CanRunOnFootInteraction(player))
             {
                 if (_clonerMinigame.IsActive)
@@ -86,13 +86,13 @@ namespace VClone
             if (Game.GameTime >= _nextTargetScanAt)
             {
                 _nextTargetScanAt = Game.GameTime + TargetScanIntervalMs;
-                _nearbyTarget = VehicleFilter.FindClosestTarget(player, DoorPromptRange, _entryController.ClonedHandles);
+                _nearbyTarget = VehicleFilter.FindClosestTarget(player, DoorPromptRange, _entryController.KnownUnlockedHandles);
             }
 
             if (_nearbyTarget == null || !_nearbyTarget.Exists() || _nearbyTarget.Handle == _entryController.ActiveSmashHandle)
                 return;
 
-            if (!VehicleFilter.CanTargetForEntry(_nearbyTarget, _entryController.ClonedHandles) ||
+            if (!VehicleFilter.CanTargetForEntry(_nearbyTarget, _entryController.KnownUnlockedHandles) ||
                 Vector3.Distance(player.Position, VehicleFilter.GetDriverDoorWorldPos(_nearbyTarget)) > DoorPromptRange)
             {
                 _nearbyTarget = null;
@@ -123,7 +123,7 @@ namespace VClone
                 return false;
 
             Vehicle tryingVeh = Entity.FromHandle(tryingHandle) as Vehicle;
-            if (!VehicleFilter.CanTargetForEntry(tryingVeh, _entryController.ClonedHandles))
+            if (!VehicleFilter.CanTargetForEntry(tryingVeh, _entryController.KnownUnlockedHandles))
                 return false;
 
             if (Vector3.Distance(player.Position, VehicleFilter.GetDriverDoorWorldPos(tryingVeh)) > DoorPromptRange)

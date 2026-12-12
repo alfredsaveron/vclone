@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace VClone.UI.Assets
 {
@@ -25,8 +26,6 @@ namespace VClone.UI.Assets
         private const float RingRadius = 68f;
         private const float RingThickness = 18f;
 
-        private static readonly Color FrostedTrack = Color.FromArgb(95, 215, 224, 218);
-        private static readonly Color SubtleEdge = Color.FromArgb(85, 14, 18, 16);
         private static readonly Color PuckDarkGlyph = Color.FromArgb(245, 20, 24, 22);
 
         public static ClonerSpritePaths EnsureAssets()
@@ -46,8 +45,8 @@ namespace VClone.UI.Assets
             };
 
             RenderTrackRing(paths.TrackRingPath);
-            RenderArcSlice(paths.BodySegmentPath, halfSweepDeg: 3.3f);
-            RenderArcSlice(paths.MicroSegmentPath, halfSweepDeg: 0.9f);
+            RenderArcSlice(paths.BodySegmentPath, halfSweepDeg: 4.4f);
+            RenderArcSlice(paths.MicroSegmentPath, halfSweepDeg: 1.1f);
             RenderPuck(paths.MousePuckPath, isGamepad: false);
             RenderPuck(paths.PadPuckPath, isGamepad: true);
 
@@ -68,45 +67,71 @@ namespace VClone.UI.Assets
             }
         }
 
-        // hollow frosted ring with transparent center like gta 6
+        // clean flat translucent ring with zero dark border lines
         private static void RenderTrackRing(string path)
         {
             using (var bmp = new Bitmap(RingCanvasSize, RingCanvasSize, PixelFormat.Format32bppArgb))
-            using (Graphics g = CreateGraphics(bmp))
             {
-                float d = RingRadius * 2f;
+                using (Graphics g = CreateGraphics(bmp))
+                {
+                    float d = RingRadius * 2f;
+                    using (var trackPen = new Pen(Color.FromArgb(95, 255, 255, 255), RingThickness))
+                        g.DrawEllipse(trackPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
+                }
 
-                using (var shadowPen = new Pen(SubtleEdge, RingThickness + 3f))
-                    g.DrawEllipse(shadowPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
-
-                using (var trackPen = new Pen(FrostedTrack, RingThickness))
-                    g.DrawEllipse(trackPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
-
+                BleedPureRgb(bmp, 222, 230, 225);
                 bmp.Save(path, ImageFormat.Png);
             }
         }
 
-        // symmetric slice around 12 oclock so float rotation gives sub-degree smooth progress
+        // bleed pure white rgb into alpha=0 texels so dx11 bilinear filter never makes black seam lines
         private static void RenderArcSlice(string path, float halfSweepDeg)
         {
             using (var bmp = new Bitmap(RingCanvasSize, RingCanvasSize, PixelFormat.Format32bppArgb))
-            using (Graphics g = CreateGraphics(bmp))
             {
-                float d = RingRadius * 2f;
-                using (var segPen = new Pen(Color.White, RingThickness)
+                using (Graphics g = CreateGraphics(bmp))
                 {
-                    StartCap = LineCap.Flat,
-                    EndCap = LineCap.Flat
-                })
-                {
-                    g.DrawArc(segPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d, -90f - halfSweepDeg, halfSweepDeg * 2f);
+                    float d = RingRadius * 2f;
+                    using (var segPen = new Pen(Color.White, RingThickness)
+                    {
+                        StartCap = LineCap.Round,
+                        EndCap = LineCap.Round
+                    })
+                    {
+                        g.DrawArc(segPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d, -90f - halfSweepDeg, halfSweepDeg * 2f);
+                    }
                 }
 
+                BleedPureRgb(bmp, 255, 255, 255);
                 bmp.Save(path, ImageFormat.Png);
             }
         }
 
-        // inner movable stick/mouse dot
+        private static void BleedPureRgb(Bitmap bmp, byte r, byte g, byte b)
+        {
+            var rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                int byteCount = Math.Abs(data.Stride) * bmp.Height;
+                byte[] pixels = new byte[byteCount];
+                Marshal.Copy(data.Scan0, pixels, 0, byteCount);
+
+                for (int i = 0; i < byteCount; i += 4)
+                {
+                    pixels[i] = b;
+                    pixels[i + 1] = g;
+                    pixels[i + 2] = r;
+                }
+
+                Marshal.Copy(pixels, 0, data.Scan0, byteCount);
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
+        }
+
         private static void RenderPuck(string path, bool isGamepad)
         {
             const float c = PuckCanvasSize * 0.5f;
@@ -115,9 +140,6 @@ namespace VClone.UI.Assets
             using (var bmp = new Bitmap(PuckCanvasSize, PuckCanvasSize, PixelFormat.Format32bppArgb))
             using (Graphics g = CreateGraphics(bmp))
             {
-                using (var shadow = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
-                    g.FillEllipse(shadow, c - r + 1.5f, c - r + 2f, r * 2f, r * 2f);
-
                 using (var body = new SolidBrush(Color.White))
                     g.FillEllipse(body, c - r, c - r, r * 2f, r * 2f);
 

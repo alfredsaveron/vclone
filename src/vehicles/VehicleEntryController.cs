@@ -8,7 +8,6 @@ namespace VClone.Vehicles
 {
     public sealed class VehicleEntryController
     {
-        private const int HandleCleanupIntervalMs = 10000;
         private const int SmashTaskGraceMs = 2200;
         private const string ForceEntryAnimDict = "veh@std@ds@enter_exit";
         private const string ForceEntryAnimName = "d_force_entry";
@@ -21,9 +20,8 @@ namespace VClone.Vehicles
             EnteringCar
         }
 
-        private readonly HashSet<int> _clonedVehicles = new HashSet<int>();
+        private readonly ClonedVehicleRegistry _registry = new ClonedVehicleRegistry();
 
-        private int _nextCleanupAt;
         private int _fobBlinkHandle = -1;
         private int _fobBlinkStep;
         private int _fobBlinkNextAt;
@@ -40,18 +38,24 @@ namespace VClone.Vehicles
         private Vehicle _cabrioTarget;
         private int _cabrioStageTime;
 
-        public ISet<int> ClonedHandles => _clonedVehicles;
+        public ClonedVehicleRegistry Registry => _registry;
+        public ISet<int> KnownUnlockedHandles => _registry.KnownUnlockedHandles;
         public int ActiveSmashHandle => _smashTargetHandle;
         public bool IsRunningCabrioSmash => _cabrioStage != ConvertibleSmashStage.None;
 
-        public bool IsVehicleCloned(Vehicle vehicle)
+        public VehicleEntryController()
         {
-            return vehicle != null && _clonedVehicles.Contains(vehicle.Handle);
+            _registry.SeedInitialPlayerVehicles();
         }
 
-        public void TickBackground()
+        public bool IsVehicleCloned(Vehicle vehicle)
         {
-            FlushDespawnedVehicles();
+            return _registry.IsClonedVehicle(vehicle);
+        }
+
+        public void TickBackground(Ped player)
+        {
+            _registry.Tick(player);
             TickFobLightBlink();
             TickQueuedClonedEntry();
         }
@@ -72,10 +76,7 @@ namespace VClone.Vehicles
                 return;
 
             int handle = target.Handle;
-            _clonedVehicles.Add(handle);
-
-            // mark persistent so despawn doesnt eat cloned car before chopshop
-            target.IsPersistent = true;
+            _registry.RegisterClonedVehicle(target);
 
             UnlockAllVehicleLayers(handle, target);
             StartFobLightBlink(handle);
@@ -292,6 +293,20 @@ namespace VClone.Vehicles
             Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 0, lightsOn);
             Function.Call(Hash.SET_VEHICLE_INDICATOR_LIGHTS, _fobBlinkHandle, 1, lightsOn);
 
+            // 3d chirp-chirp straight from the car synced with indicator flash
+            if (lightsOn)
+            {
+                Function.Call(
+                    Hash.PLAY_SOUND_FROM_ENTITY,
+                    -1,
+                    "CONFIRM_BEEP",
+                    _fobBlinkHandle,
+                    "HUD_MINI_GAME_SOUNDSET",
+                    false,
+                    0
+                );
+            }
+
             _fobBlinkStep++;
             if (_fobBlinkStep >= 4)
             {
@@ -303,18 +318,6 @@ namespace VClone.Vehicles
             }
 
             _fobBlinkNextAt = Game.GameTime + 110;
-        }
-
-        private void FlushDespawnedVehicles()
-        {
-            if (Game.GameTime < _nextCleanupAt)
-                return;
-
-            _nextCleanupAt = Game.GameTime + HandleCleanupIntervalMs;
-            if (_clonedVehicles.Count == 0)
-                return;
-
-            _clonedVehicles.RemoveWhere(handle => !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle));
         }
     }
 }
