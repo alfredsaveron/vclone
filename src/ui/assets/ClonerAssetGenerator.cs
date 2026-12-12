@@ -1,0 +1,183 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.IO;
+
+namespace VClone.UI.Assets
+{
+    internal sealed class ClonerSpritePaths
+    {
+        public string TrackRingPath;
+        public string FillSegmentPath;
+        public string MousePuckPath;
+        public string PadPuckPath;
+    }
+
+    internal static class ClonerAssetGenerator
+    {
+        public const int RingCanvasSize = 192;
+        public const int PuckCanvasSize = 96;
+
+        private const float RingCenter = RingCanvasSize * 0.5f;
+        private const float RingRadius = 68f;
+        private const float RingThickness = 18f;
+
+        private static readonly Color FrostedTrack = Color.FromArgb(95, 215, 224, 218);
+        private static readonly Color SubtleEdge = Color.FromArgb(85, 14, 18, 16);
+        private static readonly Color PuckDarkGlyph = Color.FromArgb(245, 20, 24, 22);
+
+        public static ClonerSpritePaths EnsureAssets()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "VClone_HUD");
+            Directory.CreateDirectory(dir);
+            CleanupOldClonerFiles(dir);
+
+            string tag = unchecked((uint)Environment.TickCount).ToString("x");
+            var paths = new ClonerSpritePaths
+            {
+                TrackRingPath = Path.Combine(dir, $"cloner_track_{tag}.png"),
+                FillSegmentPath = Path.Combine(dir, $"cloner_fill_{tag}.png"),
+                MousePuckPath = Path.Combine(dir, $"cloner_puck_kb_{tag}.png"),
+                PadPuckPath = Path.Combine(dir, $"cloner_puck_pad_{tag}.png")
+            };
+
+            RenderTrackRing(paths.TrackRingPath);
+            RenderFillSegment(paths.FillSegmentPath);
+            RenderPuck(paths.MousePuckPath, isGamepad: false);
+            RenderPuck(paths.PadPuckPath, isGamepad: true);
+
+            return paths;
+        }
+
+        private static void CleanupOldClonerFiles(string dir)
+        {
+            try
+            {
+                foreach (string file in Directory.GetFiles(dir, "cloner_*.png"))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        // hollow frosted ring with transparent center like gta 6
+        private static void RenderTrackRing(string path)
+        {
+            using (var bmp = new Bitmap(RingCanvasSize, RingCanvasSize, PixelFormat.Format32bppArgb))
+            using (Graphics g = CreateGraphics(bmp))
+            {
+                float d = RingRadius * 2f;
+
+                using (var shadowPen = new Pen(SubtleEdge, RingThickness + 3f))
+                    g.DrawEllipse(shadowPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
+
+                using (var trackPen = new Pen(FrostedTrack, RingThickness))
+                    g.DrawEllipse(trackPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d);
+
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        // small overlap arc so 48 steps form a solid seamless ring
+        private static void RenderFillSegment(string path)
+        {
+            using (var bmp = new Bitmap(RingCanvasSize, RingCanvasSize, PixelFormat.Format32bppArgb))
+            using (Graphics g = CreateGraphics(bmp))
+            {
+                float d = RingRadius * 2f;
+                using (var segPen = new Pen(Color.White, RingThickness)
+                {
+                    StartCap = LineCap.Flat,
+                    EndCap = LineCap.Flat
+                })
+                {
+                    g.DrawArc(segPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d, -94.8f, 9.6f);
+                }
+
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        // inner movable stick/mouse dot
+        private static void RenderPuck(string path, bool isGamepad)
+        {
+            const float c = PuckCanvasSize * 0.5f;
+            const float r = 38f;
+
+            using (var bmp = new Bitmap(PuckCanvasSize, PuckCanvasSize, PixelFormat.Format32bppArgb))
+            using (Graphics g = CreateGraphics(bmp))
+            {
+                using (var shadow = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
+                    g.FillEllipse(shadow, c - r + 1.5f, c - r + 2f, r * 2f, r * 2f);
+
+                using (var body = new SolidBrush(Color.White))
+                    g.FillEllipse(body, c - r, c - r, r * 2f, r * 2f);
+
+                if (isGamepad)
+                {
+                    DrawPuckLetterR(g, c, c);
+                }
+                else
+                {
+                    DrawMiniMouseIcon(g, c, c);
+                }
+
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        private static void DrawPuckLetterR(Graphics g, float cx, float cy)
+        {
+            using (var family = new FontFamily("Segoe UI"))
+            using (var path = new GraphicsPath())
+            using (var brush = new SolidBrush(PuckDarkGlyph))
+            {
+                path.AddString("R", family, (int)FontStyle.Bold, 40f, PointF.Empty, StringFormat.GenericTypographic);
+                RectangleF bounds = path.GetBounds();
+
+                using (var matrix = new Matrix())
+                {
+                    matrix.Translate(cx - (bounds.Left + bounds.Width * 0.5f), cy - (bounds.Top + bounds.Height * 0.5f));
+                    path.Transform(matrix);
+                }
+
+                g.FillPath(brush, path);
+            }
+        }
+
+        private static void DrawMiniMouseIcon(Graphics g, float cx, float cy)
+        {
+            const float w = 24f;
+            const float h = 36f;
+            float x = cx - w * 0.5f;
+            float y = cy - h * 0.5f;
+
+            using (var mousePath = new GraphicsPath())
+            using (var pen = new Pen(PuckDarkGlyph, 4.2f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                mousePath.AddArc(x, y, w, w, 180f, 180f);
+                mousePath.AddArc(x, y + h - w, w, w, 0f, 180f);
+                mousePath.CloseFigure();
+
+                g.DrawPath(pen, mousePath);
+                g.DrawLine(pen, cx, y + 6f, cx, y + 14f);
+            }
+        }
+
+        private static Graphics CreateGraphics(Bitmap bmp)
+        {
+            Graphics g = Graphics.FromImage(bmp);
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            return g;
+        }
+    }
+}

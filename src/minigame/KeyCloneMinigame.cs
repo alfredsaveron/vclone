@@ -4,9 +4,11 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 using GTA.UI;
+using VClone.UI.Assets;
+using VClone.Vehicles;
 using Control = GTA.Control;
 
-namespace VClone
+namespace VClone.Minigame
 {
     public enum MinigameOutcome
     {
@@ -18,39 +20,42 @@ namespace VClone
     public sealed class KeyCloneMinigame
     {
         private const string PhoneAnimDict = "cellphone@";
-        private const string PhoneAnimIn = "cellphone_text_in";
         private const string PhoneAnimLoop = "cellphone_text_read_base";
         private const string PhoneAnimOut = "cellphone_text_out";
         private const int RightHandPropBone = 28422;
 
-        private const float DialDrawSize = 148f;
-        private const int TotalArcSegments = 36;
-        private const float MouseSensitivity = 3.4f;
+        // small compact ring matching gta 6 size
+        private const float RingDrawSize = 52f;
+        private const float PuckDrawSize = 18.5f;
+        private const float MaxPuckOffset = 8.8f;
+        private const int TotalFillSegments = 48;
+
+        private const float MouseSensitivity = 3.2f;
+        private const float MinActiveTilt = 0.42f;
         private const float MaxInteractDistance = 3.3f;
 
-        private static readonly Color ColdColor = Color.FromArgb(235, 145, 160, 152);
-        private static readonly Color WarmColor = Color.FromArgb(245, 242, 196, 76);
-        private static readonly Color LockedGreen = Color.FromArgb(255, 92, 220, 124);
-        private static readonly Color ProgressFillGreen = Color.FromArgb(245, 76, 206, 112);
+        private static readonly Color IdlePuckColor = Color.FromArgb(238, 236, 242, 238);
+        private static readonly Color WarmPuckColor = Color.FromArgb(245, 178, 238, 192);
+        private static readonly Color SweetGreen = Color.FromArgb(255, 112, 228, 138);
 
         private readonly Random _rng = new Random();
 
-        private CustomSprite _dialBase;
-        private CustomSprite _arcSegment;
-        private CustomSprite _scannerNode;
-        private CustomSprite _centerGlyph;
+        private CustomSprite _trackRing;
+        private CustomSprite _fillSegment;
+        private CustomSprite _mousePuck;
+        private CustomSprite _padPuck;
         private bool _spritesReady;
 
         private Vehicle _targetVehicle;
         private int _phonePropHandle;
         private bool _phoneAttached;
         private bool _loopAnimStarted;
-        private int _startedAt;
         private int _putAwayEndAt;
         private MinigameOutcome _pendingResult;
 
         private float _aimX;
-        private float _aimY = -1f;
+        private float _aimY;
+        private float _aimMagnitude;
         private float _playerAngleDeg;
         private float _sweetSpotDeg;
         private float _sweetHalfWindowDeg;
@@ -72,22 +77,21 @@ namespace VClone
             _targetVehicle = target;
             _progress = 0f;
             _aimX = 0f;
-            _aimY = -1f;
+            _aimY = 0f;
+            _aimMagnitude = 0f;
             _playerAngleDeg = 0f;
             _pendingResult = MinigameOutcome.Running;
             _putAwayEndAt = 0;
             _loopAnimStarted = false;
-            _startedAt = Game.GameTime;
 
-            // high-end cars get tighter encryption window + slower capture
             bool highTier = VehicleFilter.IsHighTier(target);
-            _sweetHalfWindowDeg = highTier ? 15f : 22f;
-            _fillSpeedPerSec = highTier ? 0.46f : 0.70f;
-            _sweetSpotDeg = 75f + (float)(_rng.NextDouble() * 210.0);
+            _sweetHalfWindowDeg = highTier ? 16f : 23f;
+            _fillSpeedPerSec = highTier ? 0.48f : 0.72f;
+            _sweetSpotDeg = (float)(_rng.NextDouble() * 360.0);
 
             FaceDriverDoor(franklin, target);
 
-            // disarm weapon so gun doesnt clip thru phone in right hand
+            // disarm weapon so gun doesnt clip thru phone
             Function.Call(Hash.SET_CURRENT_PED_WEAPON, franklin.Handle, unchecked((int)WeaponHash.Unarmed), true);
             Function.Call(Hash.REQUEST_ANIM_DICT, PhoneAnimDict);
 
@@ -108,9 +112,6 @@ namespace VClone
                 return MinigameOutcome.Cancelled;
             }
 
-            SuppressPlayerControls();
-
-            // finish putting phone back in pocket before returning result
             if (_putAwayEndAt > 0)
             {
                 if (Game.GameTime >= _putAwayEndAt)
@@ -119,9 +120,12 @@ namespace VClone
                     AbortImmediate(franklin);
                     return done;
                 }
+
+                SuppressPlayerControls();
                 return MinigameOutcome.Running;
             }
 
+            SuppressPlayerControls();
             TickPhonePropAndAnim(franklin);
 
             if (WasCancelPressed())
@@ -131,10 +135,15 @@ namespace VClone
                 return MinigameOutcome.Running;
             }
 
-            UpdateAimAngle();
-            float deltaDeg = ShortestAngleDiff(_playerAngleDeg, _sweetSpotDeg);
+            bool usingKeyboard = Function.Call<bool>(Hash.IS_USING_KEYBOARD_AND_MOUSE, 0);
+            UpdateAimVector(usingKeyboard);
+
+            float deltaDeg = _aimMagnitude >= MinActiveTilt
+                ? ShortestAngleDiff(_playerAngleDeg, _sweetSpotDeg)
+                : 180f;
+
             UpdateProgressAndAudio(deltaDeg);
-            DrawDialHud(_targetVehicle, deltaDeg);
+            DrawCompactRing(_targetVehicle, deltaDeg, usingKeyboard);
 
             if (_progress >= 1.0f)
             {
@@ -146,16 +155,15 @@ namespace VClone
             return MinigameOutcome.Running;
         }
 
-        // call on script abort so pressing insert never leaves a floating phone in franklins hand
+        // clean up prop + clear anim tasks so franklin isnt stuck unable to open car door
         public void AbortImmediate(Ped franklin)
         {
             DeletePhoneProp();
 
             if (franklin != null && franklin.Exists())
             {
-                Function.Call(Hash.STOP_ANIM_TASK, franklin.Handle, PhoneAnimDict, PhoneAnimIn, 4.0f);
-                Function.Call(Hash.STOP_ANIM_TASK, franklin.Handle, PhoneAnimDict, PhoneAnimLoop, 4.0f);
-                Function.Call(Hash.STOP_ANIM_TASK, franklin.Handle, PhoneAnimDict, PhoneAnimOut, 4.0f);
+                Function.Call(Hash.CLEAR_PED_SECONDARY_TASK, franklin.Handle);
+                franklin.Task.ClearAll();
             }
 
             IsActive = false;
@@ -167,7 +175,9 @@ namespace VClone
         private void BeginPutAway(Ped franklin, MinigameOutcome outcome)
         {
             _pendingResult = outcome;
-            _putAwayEndAt = Game.GameTime + 420;
+            _putAwayEndAt = Game.GameTime + 320;
+
+            DeletePhoneProp();
 
             if (Function.Call<bool>(Hash.HAS_ANIM_DICT_LOADED, PhoneAnimDict))
             {
@@ -176,7 +186,7 @@ namespace VClone
                     franklin.Handle,
                     PhoneAnimDict,
                     PhoneAnimOut,
-                    4.0f, -4.0f, 450, 48, 0.0f,
+                    4.0f, -4.0f, 300, 48, 0.0f,
                     false, false, false
                 );
             }
@@ -184,7 +194,6 @@ namespace VClone
 
         private void TickPhonePropAndAnim(Ped franklin)
         {
-            // dont touch CREATE_MOBILE_PHONE native or gta pops up the big 2d hud phone
             if (!_phoneAttached)
             {
                 int modelHash = Game.GenerateHash("prop_player_phone_01");
@@ -218,21 +227,18 @@ namespace VClone
                 }
             }
 
-            if (!Function.Call<bool>(Hash.HAS_ANIM_DICT_LOADED, PhoneAnimDict))
+            if (_loopAnimStarted || !Function.Call<bool>(Hash.HAS_ANIM_DICT_LOADED, PhoneAnimDict))
                 return;
 
-            if (!_loopAnimStarted)
-            {
-                Function.Call(
-                    Hash.TASK_PLAY_ANIM,
-                    franklin.Handle,
-                    PhoneAnimDict,
-                    PhoneAnimLoop,
-                    4.0f, -4.0f, -1, 49, 0.0f,
-                    false, false, false
-                );
-                _loopAnimStarted = true;
-            }
+            Function.Call(
+                Hash.TASK_PLAY_ANIM,
+                franklin.Handle,
+                PhoneAnimDict,
+                PhoneAnimLoop,
+                4.0f, -4.0f, -1, 49, 0.0f,
+                false, false, false
+            );
+            _loopAnimStarted = true;
         }
 
         private void DeletePhoneProp()
@@ -248,12 +254,11 @@ namespace VClone
             _phoneAttached = false;
         }
 
-        private void UpdateAimAngle()
+        private void UpdateAimVector(bool usingKeyboard)
         {
             float dx = Function.Call<float>(Hash.GET_DISABLED_CONTROL_NORMAL, 0, (int)Control.LookLeftRight);
             float dy = Function.Call<float>(Hash.GET_DISABLED_CONTROL_NORMAL, 0, (int)Control.LookUpDown);
 
-            bool usingKeyboard = Function.Call<bool>(Hash.IS_USING_KEYBOARD_AND_MOUSE, 0);
             if (usingKeyboard)
             {
                 _aimX += dx * MouseSensitivity;
@@ -264,17 +269,20 @@ namespace VClone
                 {
                     _aimX /= len;
                     _aimY /= len;
+                    len = 1.0f;
                 }
+                _aimMagnitude = len;
             }
-            else if (Math.Abs(dx) > 0.18f || Math.Abs(dy) > 0.18f)
+            else
             {
-                _aimX = dx;
-                _aimY = dy;
+                float len = (float)Math.Sqrt(dx * dx + dy * dy);
+                _aimX = len > 1f ? dx / len : dx;
+                _aimY = len > 1f ? dy / len : dy;
+                _aimMagnitude = Math.Min(1f, len);
             }
 
-            if (_aimX * _aimX + _aimY * _aimY > 0.04f)
+            if (_aimMagnitude >= 0.15f)
             {
-                // 0 deg = 12 oclock, clockwise
                 float deg = (float)(Math.Atan2(_aimX, -_aimY) * (180.0 / Math.PI));
                 if (deg < 0f)
                     deg += 360f;
@@ -286,25 +294,26 @@ namespace VClone
         {
             float dt = Game.LastFrameTime;
             bool insideSweet = deltaDeg <= _sweetHalfWindowDeg;
-            bool insideWarm = deltaDeg <= _sweetHalfWindowDeg * 2.6f;
+            bool insideWarm = deltaDeg <= _sweetHalfWindowDeg * 2.4f;
 
             if (insideSweet)
             {
-                float accuracyBoost = 1.0f - (deltaDeg / _sweetHalfWindowDeg) * 0.25f;
-                _progress += _fillSpeedPerSec * accuracyBoost * dt;
+                float centerBonus = 1.0f - (deltaDeg / _sweetHalfWindowDeg) * 0.2f;
+                _progress += _fillSpeedPerSec * centerBonus * dt;
             }
             else if (insideWarm)
             {
-                // slight trickle when super close so player feels theyre onto the frequency
-                _progress += _fillSpeedPerSec * 0.10f * dt;
+                _progress += _fillSpeedPerSec * 0.08f * dt;
             }
             else if (_progress > 0f)
             {
-                _progress = Math.Max(0f, _progress - 0.20f * dt);
+                _progress = Math.Max(0f, _progress - 0.18f * dt);
             }
 
-            // variable radar tick rate based on how close cursor is to signal
-            int beepInterval = insideSweet ? 115 : (insideWarm ? 260 : 620);
+            if (_aimMagnitude < MinActiveTilt)
+                return;
+
+            int beepInterval = insideSweet ? 110 : (insideWarm ? 250 : 580);
             if (Game.GameTime >= _nextBeepAt)
             {
                 _nextBeepAt = Game.GameTime + beepInterval;
@@ -313,57 +322,44 @@ namespace VClone
             }
         }
 
-        private void DrawDialHud(Vehicle vehicle, float deltaDeg)
+        private void DrawCompactRing(Vehicle vehicle, float deltaDeg, bool usingKeyboard)
         {
-            PointF center = GetDialScreenCenter(vehicle);
+            PointF center = GetRingScreenCenter(vehicle);
 
-            _dialBase.Position = center;
-            _dialBase.ScaledDraw();
+            _trackRing.Position = center;
+            _trackRing.ScaledDraw();
 
-            int filledCount = (int)Math.Round(_progress * TotalArcSegments);
-            for (int i = 0; i < filledCount; i++)
+            int filledSegments = (int)Math.Round(_progress * TotalFillSegments);
+            for (int i = 0; i < filledSegments; i++)
             {
-                _arcSegment.Position = center;
-                _arcSegment.Rotation = i * (360f / TotalArcSegments);
-                _arcSegment.Color = ProgressFillGreen;
-                _arcSegment.ScaledDraw();
+                _fillSegment.Position = center;
+                _fillSegment.Rotation = i * (360f / TotalFillSegments);
+                _fillSegment.Color = SweetGreen;
+                _fillSegment.ScaledDraw();
             }
 
-            Color signalColor = ResolveSignalColor(deltaDeg);
-
-            _scannerNode.Position = center;
-            _scannerNode.Rotation = _playerAngleDeg;
-            _scannerNode.Color = signalColor;
-            _scannerNode.ScaledDraw();
-
-            // subtle pulse on center rf waves when locked onto sweet spot
-            float pulse = deltaDeg <= _sweetHalfWindowDeg
-                ? 0.85f + 0.15f * (float)Math.Sin(Game.GameTime * 0.018)
-                : 0.55f;
-
-            _centerGlyph.Position = center;
-            _centerGlyph.Color = Color.FromArgb(
-                (int)(signalColor.A * pulse),
-                signalColor.R,
-                signalColor.G,
-                signalColor.B
+            CustomSprite puck = usingKeyboard ? _mousePuck : _padPuck;
+            puck.Position = new PointF(
+                center.X + _aimX * MaxPuckOffset,
+                center.Y + _aimY * MaxPuckOffset
             );
-            _centerGlyph.ScaledDraw();
+            puck.Color = ResolvePuckColor(deltaDeg);
+            puck.ScaledDraw();
         }
 
-        private Color ResolveSignalColor(float deltaDeg)
+        private Color ResolvePuckColor(float deltaDeg)
         {
             if (deltaDeg <= _sweetHalfWindowDeg)
-                return LockedGreen;
+                return SweetGreen;
 
-            float warmLimit = _sweetHalfWindowDeg * 2.6f;
+            float warmLimit = _sweetHalfWindowDeg * 2.4f;
             if (deltaDeg <= warmLimit)
             {
                 float t = 1f - (deltaDeg - _sweetHalfWindowDeg) / (warmLimit - _sweetHalfWindowDeg);
-                return LerpColor(ColdColor, WarmColor, t);
+                return LerpColor(IdlePuckColor, WarmPuckColor, t);
             }
 
-            return ColdColor;
+            return IdlePuckColor;
         }
 
         private static Color LerpColor(Color a, Color b, float t)
@@ -377,9 +373,9 @@ namespace VClone
             );
         }
 
-        private static PointF GetDialScreenCenter(Vehicle vehicle)
+        private static PointF GetRingScreenCenter(Vehicle vehicle)
         {
-            Vector3 anchor = VehicleFilter.GetDriverDoorWorldPos(vehicle) + new Vector3(0f, 0f, 0.18f);
+            Vector3 anchor = VehicleFilter.GetDriverDoorWorldPos(vehicle) + new Vector3(0f, 0f, 0.22f);
             var outX = new OutputArgument();
             var outY = new OutputArgument();
 
@@ -395,10 +391,10 @@ namespace VClone
             float canvasW = Screen.ScaledWidth;
             float canvasH = Screen.Height;
 
-            float x = onScreen ? outX.GetResult<float>() * canvasW + 52f : canvasW * 0.58f;
-            float y = onScreen ? outY.GetResult<float>() * canvasH - 12f : canvasH * 0.50f;
+            float x = onScreen ? outX.GetResult<float>() * canvasW + 10f : canvasW * 0.52f;
+            float y = onScreen ? outY.GetResult<float>() * canvasH - 8f : canvasH * 0.48f;
 
-            float margin = DialDrawSize * 0.6f;
+            float margin = RingDrawSize;
             x = Math.Max(margin, Math.Min(canvasW - margin, x));
             y = Math.Max(margin, Math.Min(canvasH - margin, y));
 
@@ -445,12 +441,13 @@ namespace VClone
                 return;
 
             ClonerSpritePaths paths = ClonerAssetGenerator.EnsureAssets();
-            var size = new SizeF(DialDrawSize, DialDrawSize);
+            var ringSize = new SizeF(RingDrawSize, RingDrawSize);
+            var puckSize = new SizeF(PuckDrawSize, PuckDrawSize);
 
-            _dialBase = new CustomSprite(paths.DialBasePath, size, PointF.Empty, Color.White, 0f, centered: true);
-            _arcSegment = new CustomSprite(paths.ArcSegmentPath, size, PointF.Empty, Color.White, 0f, centered: true);
-            _scannerNode = new CustomSprite(paths.ScannerNodePath, size, PointF.Empty, Color.White, 0f, centered: true);
-            _centerGlyph = new CustomSprite(paths.CenterGlyphPath, size, PointF.Empty, Color.White, 0f, centered: true);
+            _trackRing = new CustomSprite(paths.TrackRingPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
+            _fillSegment = new CustomSprite(paths.FillSegmentPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
+            _mousePuck = new CustomSprite(paths.MousePuckPath, puckSize, PointF.Empty, Color.White, 0f, centered: true);
+            _padPuck = new CustomSprite(paths.PadPuckPath, puckSize, PointF.Empty, Color.White, 0f, centered: true);
             _spritesReady = true;
         }
 

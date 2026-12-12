@@ -4,7 +4,7 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 
-namespace VClone
+namespace VClone.Vehicles
 {
     public static class VehicleFilter
     {

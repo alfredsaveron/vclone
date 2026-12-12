@@ -5,7 +5,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
 
-namespace VClone
+namespace VClone.UI.Assets
 {
     internal static class PromptAssetGenerator
     {

@@ -4,9 +4,11 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 using GTA.UI;
+using VClone.UI.Assets;
+using VClone.Vehicles;
 using Control = GTA.Control;
 
-namespace VClone
+namespace VClone.UI
 {
     public enum EntryChoice
     {
