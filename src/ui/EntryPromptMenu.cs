@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using GTA;
 using GTA.Math;
 using GTA.Native;
 using GTA.UI;
+using VClone.Core;
 using VClone.UI.Assets;
 using VClone.Vehicles;
 using Control = GTA.Control;
@@ -22,9 +24,13 @@ namespace VClone.UI
         private const float SpriteDrawWidth = 192f;
         private const float SpriteDrawHeight = 64.8f;
 
-        private CustomSprite _keyboardPrompt;
-        private CustomSprite _gamepadPrompt;
-        private bool _assetsReady;
+        private sealed class ThemeSprites
+        {
+            public CustomSprite Keyboard;
+            public CustomSprite Gamepad;
+        }
+
+        private readonly Dictionary<PlayableCharacter, ThemeSprites> _spriteCache = new Dictionary<PlayableCharacter, ThemeSprites>();
         private int _inputCooldownUntil;
 
         public void SetCooldown(int durationMs)
@@ -32,16 +38,16 @@ namespace VClone.UI
             _inputCooldownUntil = Game.GameTime + durationMs;
         }
 
-        public EntryChoice UpdateAndDraw(Vehicle target)
+        public EntryChoice UpdateAndDraw(Vehicle target, CharacterTheme theme)
         {
             if (target == null || !target.Exists())
                 return EntryChoice.None;
 
-            EnsureUiReady();
+            ThemeSprites sprites = GetSpritesFor(theme);
 
             bool usingKeyboard = Function.Call<bool>(Hash.IS_USING_KEYBOARD_AND_MOUSE, 0);
             SuppressDoorControls(usingKeyboard);
-            DrawAtDoorHandle(target, usingKeyboard);
+            DrawAtDoorHandle(target, usingKeyboard ? sprites.Keyboard : sprites.Gamepad);
 
             if (Game.GameTime < _inputCooldownUntil)
                 return EntryChoice.None;
@@ -56,24 +62,26 @@ namespace VClone.UI
             return EntryChoice.None;
         }
 
-        private void EnsureUiReady()
+        private ThemeSprites GetSpritesFor(CharacterTheme theme)
         {
-            if (_assetsReady)
-                return;
+            if (_spriteCache.TryGetValue(theme.Character, out ThemeSprites cached))
+                return cached;
 
-            PromptAssetGenerator.EnsureAssets(out string kbPath, out string padPath);
+            PromptAssetGenerator.EnsureAssets(theme, out string kbPath, out string padPath);
 
             var size = new SizeF(SpriteDrawWidth, SpriteDrawHeight);
-            _keyboardPrompt = new CustomSprite(kbPath, size, PointF.Empty, Color.White);
-            _gamepadPrompt = new CustomSprite(padPath, size, PointF.Empty, Color.White);
-            _assetsReady = true;
+            var created = new ThemeSprites
+            {
+                Keyboard = new CustomSprite(kbPath, size, PointF.Empty, Color.White),
+                Gamepad = new CustomSprite(padPath, size, PointF.Empty, Color.White)
+            };
+            _spriteCache[theme.Character] = created;
+            return created;
         }
 
-        private void DrawAtDoorHandle(Vehicle vehicle, bool usingKeyboard)
+        private static void DrawAtDoorHandle(Vehicle vehicle, CustomSprite sprite)
         {
-            PointF origin = ProjectHandleToCanvas(vehicle);
-            CustomSprite sprite = usingKeyboard ? _keyboardPrompt : _gamepadPrompt;
-            sprite.Position = origin;
+            sprite.Position = ProjectHandleToCanvas(vehicle);
             sprite.ScaledDraw();
         }
 

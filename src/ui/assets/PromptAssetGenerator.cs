@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
+using VClone.Core;
 
 namespace VClone.UI.Assets
 {
@@ -12,29 +13,35 @@ namespace VClone.UI.Assets
         public const int CanvasWidth = 640;
         public const int CanvasHeight = 216;
 
+        private static readonly string SessionTag = unchecked((uint)Environment.TickCount).ToString("x");
+        private static bool _cleanedOldCache;
+
         private static readonly Color ShadowColor = Color.FromArgb(115, 0, 0, 0);
         private static readonly Color DarkOutline = Color.FromArgb(255, 18, 22, 20);
         private static readonly Color KeyBadgeFill = Color.FromArgb(255, 236, 240, 238);
         private static readonly Color KeyBadgeInnerRing = Color.FromArgb(175, 38, 46, 42);
-        private static readonly Color DarkCircleFill = Color.FromArgb(248, 24, 31, 28);
-        private static readonly Color FranklinGreen = Color.FromArgb(255, 92, 214, 122);
-        private static readonly Color FranklinGreenRim = Color.FromArgb(105, 92, 214, 122);
-        private static readonly Color FranklinGreenTint = Color.FromArgb(48, 92, 214, 122);
+        private static readonly Color DarkCircleFill = Color.FromArgb(248, 24, 30, 29);
         private static readonly Color LabelWhite = Color.FromArgb(255, 244, 248, 244);
 
-        public static void EnsureAssets(out string keyboardSpritePath, out string gamepadSpritePath)
+        public static void EnsureAssets(CharacterTheme theme, out string keyboardSpritePath, out string gamepadSpritePath)
         {
             string dir = Path.Combine(Path.GetTempPath(), "VClone_HUD");
             Directory.CreateDirectory(dir);
-            CleanupOldCache(dir);
 
-            // unique tag per reload so insert key in-game alwys grabs fresh png
-            string reloadTag = unchecked((uint)Environment.TickCount).ToString("x");
-            keyboardSpritePath = Path.Combine(dir, $"door_prompt_kb_{reloadTag}.png");
-            gamepadSpritePath = Path.Combine(dir, $"door_prompt_pad_{reloadTag}.png");
+            if (!_cleanedOldCache)
+            {
+                CleanupOldCache(dir);
+                _cleanedOldCache = true;
+            }
 
-            RenderPromptSheet(keyboardSpritePath, isGamepad: false);
-            RenderPromptSheet(gamepadSpritePath, isGamepad: true);
+            keyboardSpritePath = Path.Combine(dir, $"door_prompt_{theme.Tag}_kb_{SessionTag}.png");
+            gamepadSpritePath = Path.Combine(dir, $"door_prompt_{theme.Tag}_pad_{SessionTag}.png");
+
+            if (!File.Exists(keyboardSpritePath))
+                RenderPromptSheet(keyboardSpritePath, theme, isGamepad: false);
+
+            if (!File.Exists(gamepadSpritePath))
+                RenderPromptSheet(gamepadSpritePath, theme, isGamepad: true);
         }
 
         private static void CleanupOldCache(string dir)
@@ -51,7 +58,7 @@ namespace VClone.UI.Assets
             }
         }
 
-        private static void RenderPromptSheet(string outputPath, bool isGamepad)
+        private static void RenderPromptSheet(string outputPath, CharacterTheme theme, bool isGamepad)
         {
             using (var bmp = new Bitmap(CanvasWidth, CanvasHeight, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
@@ -68,15 +75,14 @@ namespace VClone.UI.Assets
                 const float iconBadgeX = 154f;
                 const float labelLeftX = 216f;
 
-                // bake text into same sprite so camera rotation doesnt lag text 1 frame behind icons
                 DrawInputBadge(g, keyBadgeX, row1Y, isGamepad, isTopRow: true);
-                DrawIconCircleBase(g, iconBadgeX, row1Y);
-                DrawPhoneSignalGlyph(g, iconBadgeX, row1Y);
+                DrawIconCircleBase(g, iconBadgeX, row1Y, theme);
+                DrawPhoneSignalGlyph(g, iconBadgeX, row1Y, theme);
                 DrawCleanHudLabel(g, "CLONE KEY", labelLeftX, row1Y);
 
                 DrawInputBadge(g, keyBadgeX, row2Y, isGamepad, isTopRow: false);
-                DrawIconCircleBase(g, iconBadgeX, row2Y);
-                DrawCrackedWindowGlyph(g, iconBadgeX, row2Y);
+                DrawIconCircleBase(g, iconBadgeX, row2Y, theme);
+                DrawCrackedWindowGlyph(g, iconBadgeX, row2Y, theme);
                 DrawCleanHudLabel(g, "SMASH WINDOW", labelLeftX, row2Y);
 
                 bmp.Save(outputPath, ImageFormat.Png);
@@ -142,7 +148,7 @@ namespace VClone.UI.Assets
             }
         }
 
-        private static void DrawIconCircleBase(Graphics g, float cx, float cy)
+        private static void DrawIconCircleBase(Graphics g, float cx, float cy, CharacterTheme theme)
         {
             const float outerR = 43f;
             const float fillR = 38.5f;
@@ -151,12 +157,11 @@ namespace VClone.UI.Assets
             FillCircle(g, DarkOutline, cx, cy, outerR);
             FillCircle(g, DarkCircleFill, cx, cy, fillR);
 
-            using (var rimPen = new Pen(FranklinGreenRim, 1.8f))
+            using (var rimPen = new Pen(theme.RimColor, 1.8f))
                 g.DrawEllipse(rimPen, cx - fillR, cy - fillR, fillR * 2f, fillR * 2f);
         }
 
-        // custom phone + nfc pulse icon for vclone
-        private static void DrawPhoneSignalGlyph(Graphics g, float cx, float cy)
+        private static void DrawPhoneSignalGlyph(Graphics g, float cx, float cy, CharacterTheme theme)
         {
             float phoneW = 22f;
             float phoneH = 34f;
@@ -164,16 +169,16 @@ namespace VClone.UI.Assets
             float phoneY = cy - 9f;
 
             using (GraphicsPath phoneBody = BuildRoundedRect(phoneX, phoneY, phoneW, phoneH, 5f))
-            using (var tint = new SolidBrush(FranklinGreenTint))
-            using (var border = new Pen(FranklinGreen, 3.6f) { LineJoin = LineJoin.Round })
+            using (var tint = new SolidBrush(theme.TintColor))
+            using (var border = new Pen(theme.PrimaryColor, 3.6f) { LineJoin = LineJoin.Round })
             {
                 g.FillPath(tint, phoneBody);
                 g.DrawPath(border, phoneBody);
             }
 
-            FillCircle(g, FranklinGreen, cx, phoneY + phoneH - 5.2f, 2.0f);
+            FillCircle(g, theme.PrimaryColor, cx, phoneY + phoneH - 5.2f, 2.0f);
 
-            using (var pulsePen = new Pen(FranklinGreen, 3.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var pulsePen = new Pen(theme.PrimaryColor, 3.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 float waveCenterY = phoneY + 2f;
                 g.DrawArc(pulsePen, cx - 13f, waveCenterY - 14f, 26f, 26f, 215f, 110f);
@@ -181,8 +186,7 @@ namespace VClone.UI.Assets
             }
         }
 
-        // custom cracked side-window icon
-        private static void DrawCrackedWindowGlyph(Graphics g, float cx, float cy)
+        private static void DrawCrackedWindowGlyph(Graphics g, float cx, float cy, CharacterTheme theme)
         {
             PointF[] glassPoly =
             {
@@ -197,15 +201,15 @@ namespace VClone.UI.Assets
             {
                 glassPath.AddPolygon(glassPoly);
 
-                using (var tint = new SolidBrush(FranklinGreenTint))
+                using (var tint = new SolidBrush(theme.TintColor))
                     g.FillPath(tint, glassPath);
 
-                using (var framePen = new Pen(FranklinGreen, 3.8f) { LineJoin = LineJoin.Round })
+                using (var framePen = new Pen(theme.PrimaryColor, 3.8f) { LineJoin = LineJoin.Round })
                     g.DrawPath(framePen, glassPath);
             }
 
             PointF hit = new PointF(cx + 1f, cy + 1f);
-            using (var crackPen = new Pen(FranklinGreen, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var crackPen = new Pen(theme.PrimaryColor, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 g.DrawLine(crackPen, hit, new PointF(cx - 11f, cy - 10f));
                 g.DrawLine(crackPen, hit, new PointF(cx + 14f, cy - 12f));
@@ -214,7 +218,7 @@ namespace VClone.UI.Assets
                 g.DrawLine(crackPen, hit, new PointF(cx + 1f, cy - 15f));
             }
 
-            FillCircle(g, FranklinGreen, hit.X, hit.Y, 2.6f);
+            FillCircle(g, theme.PrimaryColor, hit.X, hit.Y, 2.6f);
         }
 
         private static void DrawCleanHudLabel(Graphics g, string text, float leftX, float centerY)

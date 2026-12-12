@@ -1,9 +1,12 @@
 using System;
+using System.Windows.Forms;
 using GTA;
 using GTA.Math;
 using GTA.Native;
+using VClone.Core;
 using VClone.Minigame;
 using VClone.UI;
+using VClone.Unlock;
 using VClone.Vehicles;
 
 namespace VClone
@@ -16,6 +19,7 @@ namespace VClone
         private readonly EntryPromptMenu _doorPrompt = new EntryPromptMenu();
         private readonly KeyCloneMinigame _clonerMinigame = new KeyCloneMinigame();
         private readonly VehicleEntryController _entryController = new VehicleEntryController();
+        private readonly UnlockMissionManager _unlockManager = new UnlockMissionManager();
 
         private Vehicle _nearbyTarget;
         private int _nextTargetScanAt;
@@ -23,20 +27,30 @@ namespace VClone
         public MainScript()
         {
             Tick += OnTick;
+            KeyDown += OnKeyDown;
             Aborted += OnAborted;
+        }
+
+        private void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            _unlockManager.HandleKeyDown(e.KeyCode);
         }
 
         private void OnAborted(object sender, EventArgs e)
         {
             _clonerMinigame.AbortImmediate(Game.Player.Character);
+            _unlockManager.Cleanup();
         }
 
         private void OnTick(object sender, EventArgs e)
         {
             Ped player = Game.Player.Character;
-            _entryController.TickBackground(player);
+            PlayableCharacter character = CharacterTheme.Identify(player);
 
-            if (!CanRunOnFootInteraction(player))
+            _entryController.TickBackground(player);
+            _unlockManager.Tick(player, character);
+
+            if (!CanRunClonerOnFoot(player, character))
             {
                 if (_clonerMinigame.IsActive)
                     _clonerMinigame.AbortImmediate(player);
@@ -63,7 +77,7 @@ namespace VClone
             if (TryCatchDistantEntryAttempt(player))
                 return;
 
-            UpdateDoorPrompt(player);
+            UpdateDoorPrompt(player, CharacterTheme.For(character));
         }
 
         private void TickActiveMinigame(Ped player)
@@ -81,7 +95,7 @@ namespace VClone
             }
         }
 
-        private void UpdateDoorPrompt(Ped player)
+        private void UpdateDoorPrompt(Ped player, CharacterTheme theme)
         {
             if (Game.GameTime >= _nextTargetScanAt)
             {
@@ -99,14 +113,14 @@ namespace VClone
                 return;
             }
 
-            EntryChoice choice = _doorPrompt.UpdateAndDraw(_nearbyTarget);
+            EntryChoice choice = _doorPrompt.UpdateAndDraw(_nearbyTarget, theme);
             switch (choice)
             {
                 case EntryChoice.KeyClone:
                     Vehicle targetToClone = _nearbyTarget;
                     _nearbyTarget = null;
                     _doorPrompt.SetCooldown(400);
-                    _clonerMinigame.Start(player, targetToClone);
+                    _clonerMinigame.Start(player, targetToClone, theme);
                     break;
 
                 case EntryChoice.SmashWindow:
@@ -135,11 +149,15 @@ namespace VClone
             return true;
         }
 
-        private static bool CanRunOnFootInteraction(Ped player)
+        private bool CanRunClonerOnFoot(Ped player, PlayableCharacter character)
         {
-            return VehicleFilter.IsFranklin(player)
-                && !player.IsInVehicle()
-                && !player.IsRagdoll;
+            if (character == PlayableCharacter.None || _unlockManager.IsBusy)
+                return false;
+
+            if (!_unlockManager.IsClonerUnlockedFor(character))
+                return false;
+
+            return !player.IsInVehicle() && !player.IsRagdoll;
         }
     }
 }

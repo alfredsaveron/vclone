@@ -4,6 +4,7 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 using GTA.UI;
+using VClone.Core;
 using VClone.UI.Assets;
 using VClone.Vehicles;
 using Control = GTA.Control;
@@ -39,10 +40,10 @@ namespace VClone.Minigame
         private const float MaxInteractDistance = 3.3f;
 
         private static readonly Color IdlePuckColor = Color.FromArgb(238, 236, 242, 238);
-        private static readonly Color WarmPuckColor = Color.FromArgb(245, 178, 238, 192);
-        private static readonly Color SweetGreen = Color.FromArgb(255, 112, 228, 138);
 
         private readonly Random _rng = new Random();
+
+        private CharacterTheme _activeTheme = CharacterTheme.Franklin;
 
         private CustomSprite _trackRing;
         private CustomSprite _bodySegment;
@@ -72,14 +73,15 @@ namespace VClone.Minigame
         public bool IsActive { get; private set; }
         public Vehicle TargetVehicle => _targetVehicle;
 
-        public void Start(Ped franklin, Vehicle target)
+        public void Start(Ped player, Vehicle target, CharacterTheme theme)
         {
-            if (franklin == null || !franklin.Exists() || target == null || !target.Exists())
+            if (player == null || !player.Exists() || target == null || !target.Exists())
                 return;
 
-            AbortImmediate(franklin);
+            AbortImmediate(player);
             EnsureSprites();
 
+            _activeTheme = theme ?? CharacterTheme.Franklin;
             _targetVehicle = target;
             _progress = 0f;
             _displayProgress = 0f;
@@ -96,17 +98,16 @@ namespace VClone.Minigame
             _fillSpeedPerSec = highTier ? 0.48f : 0.72f;
             _sweetSpotDeg = (float)(_rng.NextDouble() * 360.0);
 
-            FaceDriverDoor(franklin, target);
+            FaceDriverDoor(player, target);
 
             // disarm weapon so gun doesnt clip thru phone
-            Function.Call(Hash.SET_CURRENT_PED_WEAPON, franklin.Handle, unchecked((int)WeaponHash.Unarmed), true);
+            Function.Call(Hash.SET_CURRENT_PED_WEAPON, player.Handle, unchecked((int)WeaponHash.Unarmed), true);
             Function.Call(Hash.REQUEST_ANIM_DICT, PhoneAnimDict);
 
             int modelHash = Game.GenerateHash("prop_player_phone_01");
             Function.Call(Hash.REQUEST_MODEL, modelHash);
 
-            // franklin phone app boot chime
-            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Accept", "Phone_SoundSet_Franklin", true);
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Accept", _activeTheme.PhoneSoundSet, true);
 
             IsActive = true;
         }
@@ -140,7 +141,7 @@ namespace VClone.Minigame
 
             if (WasCancelPressed())
             {
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Put_Away", "Phone_SoundSet_Franklin", true);
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Put_Away", _activeTheme.PhoneSoundSet, true);
                 BeginPutAway(franklin, MinigameOutcome.Cancelled);
                 return MinigameOutcome.Running;
             }
@@ -348,7 +349,7 @@ namespace VClone.Minigame
                 }
                 else
                 {
-                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Navigate", "Phone_SoundSet_Franklin", true);
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Navigate", _activeTheme.PhoneSoundSet, true);
                 }
             }
         }
@@ -400,24 +401,24 @@ namespace VClone.Minigame
             DrawSlice(_bodySegment, center, totalDeg - BodySliceHalfDeg);
         }
 
-        private static void DrawSlice(CustomSprite slice, PointF center, float rotationDeg)
+        private void DrawSlice(CustomSprite slice, PointF center, float rotationDeg)
         {
             slice.Position = center;
             slice.Rotation = rotationDeg;
-            slice.Color = SweetGreen;
+            slice.Color = _activeTheme.PrimaryColor;
             slice.ScaledDraw();
         }
 
         private Color ResolvePuckColor(float deltaDeg)
         {
             if (deltaDeg <= _sweetHalfWindowDeg)
-                return SweetGreen;
+                return _activeTheme.PrimaryColor;
 
             float warmLimit = _sweetHalfWindowDeg * 2.4f;
             if (deltaDeg <= warmLimit)
             {
                 float t = 1f - (deltaDeg - _sweetHalfWindowDeg) / (warmLimit - _sweetHalfWindowDeg);
-                return LerpColor(IdlePuckColor, WarmPuckColor, t);
+                return LerpColor(IdlePuckColor, _activeTheme.WarmColor, t);
             }
 
             return IdlePuckColor;
@@ -462,9 +463,9 @@ namespace VClone.Minigame
             return new PointF(x, y);
         }
 
-        private bool IsStateValid(Ped franklin)
+        private bool IsStateValid(Ped player)
         {
-            if (!VehicleFilter.IsFranklin(franklin) || franklin.IsInVehicle() || franklin.IsRagdoll)
+            if (CharacterTheme.Identify(player) != _activeTheme.Character || player.IsInVehicle() || player.IsRagdoll)
                 return false;
 
             if (_targetVehicle == null || !_targetVehicle.Exists() || !_targetVehicle.IsAlive)
@@ -473,7 +474,7 @@ namespace VClone.Minigame
             if (_targetVehicle.Speed > 1.0f || !_targetVehicle.IsSeatFree(VehicleSeat.Driver))
                 return false;
 
-            float dist = Vector3.Distance(franklin.Position, VehicleFilter.GetDriverDoorWorldPos(_targetVehicle));
+            float dist = Vector3.Distance(player.Position, VehicleFilter.GetDriverDoorWorldPos(_targetVehicle));
             return dist <= MaxInteractDistance;
         }
 

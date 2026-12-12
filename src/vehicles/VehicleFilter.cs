@@ -14,6 +14,8 @@ namespace VClone.Vehicles
         private const float DoorOpenThreshold = 0.08f;
 
         private static readonly int BuffaloSHash = Game.GenerateHash("buffalo2");
+        private static readonly int TailgaterHash = Game.GenerateHash("tailgater");
+        private static readonly int BodhiHash = Game.GenerateHash("bodhi2");
         private static bool _poolScanBroken;
 
         // keep tier list arond for chopshop pricing later
@@ -74,8 +76,8 @@ namespace VClone.Vehicles
             if (IsMissionRestricted(vehicle.LockStatus) || IsLastDrivenUnlockedCar(vehicle))
                 return false;
 
-            // skip franklins own buffalo in drivway
-            if (IsFranklinsPersonalBuffalo(vehicle))
+            // skip personal story rides (buffalo s, tailgater, bodhi)
+            if (IsProtagonistPersonalCar(vehicle))
                 return false;
 
             return HasClosedDoorAndIntactWindow(vehicle);
@@ -235,15 +237,18 @@ namespace VClone.Vehicles
             return Function.Call<bool>(Hash.IS_VEHICLE_WINDOW_INTACT, handle, DriverWindowIndex);
         }
 
-        private static bool IsFranklinsPersonalBuffalo(Vehicle vehicle)
+        private static bool IsProtagonistPersonalCar(Vehicle vehicle)
         {
-            // dont check IsPersistent here bc gta clears it on franklins buffalo once he drives another car
-            if (vehicle.Model.Hash != BuffaloSHash)
+            int hash = vehicle.Model.Hash;
+            bool isStoryModel = hash == BuffaloSHash || hash == TailgaterHash || hash == BodhiHash;
+            if (!isStoryModel)
                 return false;
 
             string plate = Function.Call<string>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT, vehicle.Handle)?.Trim();
             if (string.Equals(plate, "FC1988", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(plate, "FC88", StringComparison.OrdinalIgnoreCase))
+                string.Equals(plate, "FC88", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(plate, "5MDS003", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(plate, "BETTY 32", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
