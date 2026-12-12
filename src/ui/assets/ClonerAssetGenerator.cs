@@ -10,7 +10,8 @@ namespace VClone.UI.Assets
     internal sealed class ClonerSpritePaths
     {
         public string TrackRingPath;
-        public string FillSegmentPath;
+        public string BodySegmentPath;
+        public string MicroSegmentPath;
         public string MousePuckPath;
         public string PadPuckPath;
     }
@@ -38,13 +39,15 @@ namespace VClone.UI.Assets
             var paths = new ClonerSpritePaths
             {
                 TrackRingPath = Path.Combine(dir, $"cloner_track_{tag}.png"),
-                FillSegmentPath = Path.Combine(dir, $"cloner_fill_{tag}.png"),
+                BodySegmentPath = Path.Combine(dir, $"cloner_seg_{tag}.png"),
+                MicroSegmentPath = Path.Combine(dir, $"cloner_tip_{tag}.png"),
                 MousePuckPath = Path.Combine(dir, $"cloner_puck_kb_{tag}.png"),
                 PadPuckPath = Path.Combine(dir, $"cloner_puck_pad_{tag}.png")
             };
 
             RenderTrackRing(paths.TrackRingPath);
-            RenderFillSegment(paths.FillSegmentPath);
+            RenderArcSlice(paths.BodySegmentPath, halfSweepDeg: 3.3f);
+            RenderArcSlice(paths.MicroSegmentPath, halfSweepDeg: 0.9f);
             RenderPuck(paths.MousePuckPath, isGamepad: false);
             RenderPuck(paths.PadPuckPath, isGamepad: true);
 
@@ -83,8 +86,8 @@ namespace VClone.UI.Assets
             }
         }
 
-        // small overlap arc so 48 steps form a solid seamless ring
-        private static void RenderFillSegment(string path)
+        // symmetric slice around 12 oclock so float rotation gives sub-degree smooth progress
+        private static void RenderArcSlice(string path, float halfSweepDeg)
         {
             using (var bmp = new Bitmap(RingCanvasSize, RingCanvasSize, PixelFormat.Format32bppArgb))
             using (Graphics g = CreateGraphics(bmp))
@@ -96,7 +99,7 @@ namespace VClone.UI.Assets
                     EndCap = LineCap.Flat
                 })
                 {
-                    g.DrawArc(segPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d, -94.8f, 9.6f);
+                    g.DrawArc(segPen, RingCenter - RingRadius, RingCenter - RingRadius, d, d, -90f - halfSweepDeg, halfSweepDeg * 2f);
                 }
 
                 bmp.Save(path, ImageFormat.Png);

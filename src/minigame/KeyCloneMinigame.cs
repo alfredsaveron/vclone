@@ -28,7 +28,11 @@ namespace VClone.Minigame
         private const float RingDrawSize = 52f;
         private const float PuckDrawSize = 18.5f;
         private const float MaxPuckOffset = 8.8f;
-        private const int TotalFillSegments = 48;
+
+        private const float BodySliceHalfDeg = 3.3f;
+        private const float BodySliceStepDeg = 5.0f;
+        private const float MicroSliceHalfDeg = 0.9f;
+        private const float MicroSliceStepDeg = 1.3f;
 
         private const float MouseSensitivity = 3.2f;
         private const float MinActiveTilt = 0.42f;
@@ -41,13 +45,14 @@ namespace VClone.Minigame
         private readonly Random _rng = new Random();
 
         private CustomSprite _trackRing;
-        private CustomSprite _fillSegment;
+        private CustomSprite _bodySegment;
+        private CustomSprite _microSegment;
         private CustomSprite _mousePuck;
         private CustomSprite _padPuck;
         private bool _spritesReady;
 
         private Vehicle _targetVehicle;
-        private int _phonePropHandle;
+        private Prop _phoneProp;
         private bool _phoneAttached;
         private bool _loopAnimStarted;
         private int _putAwayEndAt;
@@ -61,6 +66,7 @@ namespace VClone.Minigame
         private float _sweetHalfWindowDeg;
         private float _fillSpeedPerSec;
         private float _progress;
+        private float _displayProgress;
         private int _nextBeepAt;
 
         public bool IsActive { get; private set; }
@@ -76,6 +82,7 @@ namespace VClone.Minigame
 
             _targetVehicle = target;
             _progress = 0f;
+            _displayProgress = 0f;
             _aimX = 0f;
             _aimY = 0f;
             _aimMagnitude = 0f;
@@ -145,9 +152,10 @@ namespace VClone.Minigame
             UpdateProgressAndAudio(deltaDeg);
             DrawCompactRing(_targetVehicle, deltaDeg, usingKeyboard);
 
-            if (_progress >= 1.0f)
+            if (_progress >= 1.0f && _displayProgress >= 0.985f)
             {
                 _progress = 1.0f;
+                _displayProgress = 1.0f;
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
                 BeginPutAway(franklin, MinigameOutcome.Succeeded);
             }
@@ -155,7 +163,7 @@ namespace VClone.Minigame
             return MinigameOutcome.Running;
         }
 
-        // clean up prop + clear anim tasks so franklin isnt stuck unable to open car door
+        // clean up prop via Entity.Delete so shvdn never throws InvalidCastException
         public void AbortImmediate(Ped franklin)
         {
             DeletePhoneProp();
@@ -175,9 +183,7 @@ namespace VClone.Minigame
         private void BeginPutAway(Ped franklin, MinigameOutcome outcome)
         {
             _pendingResult = outcome;
-            _putAwayEndAt = Game.GameTime + 320;
-
-            DeletePhoneProp();
+            _putAwayEndAt = Game.GameTime + 280;
 
             if (Function.Call<bool>(Hash.HAS_ANIM_DICT_LOADED, PhoneAnimDict))
             {
@@ -186,7 +192,7 @@ namespace VClone.Minigame
                     franklin.Handle,
                     PhoneAnimDict,
                     PhoneAnimOut,
-                    4.0f, -4.0f, 300, 48, 0.0f,
+                    4.0f, -4.0f, 260, 48, 0.0f,
                     false, false, false
                 );
             }
@@ -200,20 +206,22 @@ namespace VClone.Minigame
                 if (Function.Call<bool>(Hash.HAS_MODEL_LOADED, modelHash))
                 {
                     Vector3 pos = franklin.Position;
-                    _phonePropHandle = Function.Call<int>(
+                    int handle = Function.Call<int>(
                         Hash.CREATE_OBJECT,
                         modelHash,
                         pos.X, pos.Y, pos.Z + 0.2f,
                         false, true, false
                     );
 
-                    if (_phonePropHandle != 0)
+                    if (handle != 0)
                     {
-                        Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, _phonePropHandle, true, true);
+                        _phoneProp = Entity.FromHandle(handle) as Prop;
+                        Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
+
                         int boneIdx = Function.Call<int>(Hash.GET_PED_BONE_INDEX, franklin.Handle, RightHandPropBone);
                         Function.Call(
                             Hash.ATTACH_ENTITY_TO_ENTITY,
-                            _phonePropHandle,
+                            handle,
                             franklin.Handle,
                             boneIdx,
                             0.0f, 0.0f, 0.0f,
@@ -243,14 +251,23 @@ namespace VClone.Minigame
 
         private void DeletePhoneProp()
         {
-            if (_phonePropHandle != 0 && Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _phonePropHandle))
+            // hide + delete directly without physics detach so phone never drops to pavement
+            if (_phoneProp != null)
             {
-                Function.Call(Hash.DETACH_ENTITY, _phonePropHandle, true, true);
-                var arg = new OutputArgument(_phonePropHandle);
-                Function.Call(Hash.DELETE_OBJECT, arg);
+                try
+                {
+                    if (_phoneProp.Exists())
+                    {
+                        _phoneProp.IsVisible = false;
+                        _phoneProp.Delete();
+                    }
+                }
+                catch
+                {
+                }
+                _phoneProp = null;
             }
 
-            _phonePropHandle = 0;
             _phoneAttached = false;
         }
 
@@ -299,21 +316,25 @@ namespace VClone.Minigame
             if (insideSweet)
             {
                 float centerBonus = 1.0f - (deltaDeg / _sweetHalfWindowDeg) * 0.2f;
-                _progress += _fillSpeedPerSec * centerBonus * dt;
+                _progress = Math.Min(1.0f, _progress + _fillSpeedPerSec * centerBonus * dt);
             }
             else if (insideWarm)
             {
-                _progress += _fillSpeedPerSec * 0.08f * dt;
+                _progress = Math.Min(1.0f, _progress + _fillSpeedPerSec * 0.08f * dt);
             }
             else if (_progress > 0f)
             {
                 _progress = Math.Max(0f, _progress - 0.18f * dt);
             }
 
+            // smooth lerp so ring fills like liquid instead of stepping
+            float lerpFactor = Math.Min(1.0f, dt * 16.0f);
+            _displayProgress += (_progress - _displayProgress) * lerpFactor;
+
             if (_aimMagnitude < MinActiveTilt)
                 return;
 
-            int beepInterval = insideSweet ? 110 : (insideWarm ? 250 : 580);
+            int beepInterval = insideSweet ? 115 : (insideWarm ? 260 : 600);
             if (Game.GameTime >= _nextBeepAt)
             {
                 _nextBeepAt = Game.GameTime + beepInterval;
@@ -329,14 +350,7 @@ namespace VClone.Minigame
             _trackRing.Position = center;
             _trackRing.ScaledDraw();
 
-            int filledSegments = (int)Math.Round(_progress * TotalFillSegments);
-            for (int i = 0; i < filledSegments; i++)
-            {
-                _fillSegment.Position = center;
-                _fillSegment.Rotation = i * (360f / TotalFillSegments);
-                _fillSegment.Color = SweetGreen;
-                _fillSegment.ScaledDraw();
-            }
+            DrawFluidArc(center, _displayProgress * 360f);
 
             CustomSprite puck = usingKeyboard ? _mousePuck : _padPuck;
             puck.Position = new PointF(
@@ -345,6 +359,43 @@ namespace VClone.Minigame
             );
             puck.Color = ResolvePuckColor(deltaDeg);
             puck.ScaledDraw();
+        }
+
+        // sub-degree continuous leading tip so fill never jumps in chunks
+        private void DrawFluidArc(PointF center, float totalDeg)
+        {
+            if (totalDeg <= 0.3f)
+                return;
+
+            float fullBodyMin = BodySliceHalfDeg * 2f;
+            if (totalDeg < fullBodyMin)
+            {
+                float microWidth = MicroSliceHalfDeg * 2f;
+                if (totalDeg < microWidth)
+                {
+                    DrawSlice(_microSegment, center, MicroSliceHalfDeg);
+                    return;
+                }
+
+                for (float rot = MicroSliceHalfDeg; rot < totalDeg - MicroSliceHalfDeg; rot += MicroSliceStepDeg)
+                    DrawSlice(_microSegment, center, rot);
+
+                DrawSlice(_microSegment, center, totalDeg - MicroSliceHalfDeg);
+                return;
+            }
+
+            for (float rot = BodySliceHalfDeg; rot < totalDeg - BodySliceHalfDeg; rot += BodySliceStepDeg)
+                DrawSlice(_bodySegment, center, rot);
+
+            DrawSlice(_bodySegment, center, totalDeg - BodySliceHalfDeg);
+        }
+
+        private static void DrawSlice(CustomSprite slice, PointF center, float rotationDeg)
+        {
+            slice.Position = center;
+            slice.Rotation = rotationDeg;
+            slice.Color = SweetGreen;
+            slice.ScaledDraw();
         }
 
         private Color ResolvePuckColor(float deltaDeg)
@@ -445,7 +496,8 @@ namespace VClone.Minigame
             var puckSize = new SizeF(PuckDrawSize, PuckDrawSize);
 
             _trackRing = new CustomSprite(paths.TrackRingPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
-            _fillSegment = new CustomSprite(paths.FillSegmentPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
+            _bodySegment = new CustomSprite(paths.BodySegmentPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
+            _microSegment = new CustomSprite(paths.MicroSegmentPath, ringSize, PointF.Empty, Color.White, 0f, centered: true);
             _mousePuck = new CustomSprite(paths.MousePuckPath, puckSize, PointF.Empty, Color.White, 0f, centered: true);
             _padPuck = new CustomSprite(paths.PadPuckPath, puckSize, PointF.Empty, Color.White, 0f, centered: true);
             _spritesReady = true;
