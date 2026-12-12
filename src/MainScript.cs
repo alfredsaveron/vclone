@@ -14,7 +14,7 @@ namespace VClone
     public sealed class MainScript : Script
     {
         private const float DoorPromptRange = 2.15f;
-        private const int TargetScanIntervalMs = 120;
+        private const int TargetScanIntervalMs = 150;
 
         private readonly EntryPromptMenu _doorPrompt = new EntryPromptMenu();
         private readonly KeyCloneMinigame _clonerMinigame = new KeyCloneMinigame();
@@ -26,6 +26,9 @@ namespace VClone
 
         public MainScript()
         {
+            _doorPrompt.Warmup();
+            _clonerMinigame.Warmup();
+
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -97,6 +100,12 @@ namespace VClone
 
         private void UpdateDoorPrompt(Ped player, CharacterTheme theme)
         {
+            if (player.Speed > 5.0f)
+            {
+                _nearbyTarget = null;
+                return;
+            }
+
             if (Game.GameTime >= _nextTargetScanAt)
             {
                 _nextTargetScanAt = Game.GameTime + TargetScanIntervalMs;

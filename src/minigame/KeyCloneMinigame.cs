@@ -37,7 +37,8 @@ namespace VClone.Minigame
 
         private const float MouseSensitivity = 3.2f;
         private const float MinActiveTilt = 0.42f;
-        private const float MaxInteractDistance = 3.3f;
+        private const float MaxInteractDistance = 2.65f;
+        private const float CancelWalkSpeed = 2.2f;
 
         private static readonly Color IdlePuckColor = Color.FromArgb(238, 236, 242, 238);
 
@@ -56,6 +57,7 @@ namespace VClone.Minigame
         private Prop _phoneProp;
         private bool _phoneAttached;
         private bool _loopAnimStarted;
+        private int _fullHoldUntil;
         private int _putAwayEndAt;
         private MinigameOutcome _pendingResult;
 
@@ -72,6 +74,11 @@ namespace VClone.Minigame
 
         public bool IsActive { get; private set; }
         public Vehicle TargetVehicle => _targetVehicle;
+
+        public void Warmup()
+        {
+            EnsureSprites();
+        }
 
         public void Start(Ped player, Vehicle target, CharacterTheme theme)
         {
@@ -90,6 +97,7 @@ namespace VClone.Minigame
             _aimMagnitude = 0f;
             _playerAngleDeg = 0f;
             _pendingResult = MinigameOutcome.Running;
+            _fullHoldUntil = 0;
             _putAwayEndAt = 0;
             _loopAnimStarted = false;
 
@@ -98,7 +106,7 @@ namespace VClone.Minigame
             _fillSpeedPerSec = highTier ? 0.48f : 0.72f;
             _sweetSpotDeg = (float)(_rng.NextDouble() * 360.0);
 
-            FaceDriverDoor(player, target);
+            TurnNaturallyTowardDoor(player, target);
 
             // disarm weapon so gun doesnt clip thru phone
             Function.Call(Hash.SET_CURRENT_PED_WEAPON, player.Handle, unchecked((int)WeaponHash.Unarmed), true);
@@ -139,14 +147,27 @@ namespace VClone.Minigame
             SuppressPlayerControls();
             TickPhonePropAndAnim(franklin);
 
-            if (WasCancelPressed())
+            bool usingKeyboard = Function.Call<bool>(Hash.IS_USING_KEYBOARD_AND_MOUSE, 0);
+
+            // brief beat showing full 100% closed ring before putting phone away
+            if (_fullHoldUntil > 0)
+            {
+                DrawCompactRing(_targetVehicle, 0f, usingKeyboard);
+                if (Game.GameTime >= _fullHoldUntil)
+                {
+                    _fullHoldUntil = 0;
+                    BeginPutAway(franklin, MinigameOutcome.Succeeded);
+                }
+                return MinigameOutcome.Running;
+            }
+
+            if (WasCancelPressed() || DidPlayerWalkAway(franklin))
             {
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Put_Away", _activeTheme.PhoneSoundSet, true);
                 BeginPutAway(franklin, MinigameOutcome.Cancelled);
                 return MinigameOutcome.Running;
             }
 
-            bool usingKeyboard = Function.Call<bool>(Hash.IS_USING_KEYBOARD_AND_MOUSE, 0);
             UpdateAimVector(usingKeyboard);
 
             float deltaDeg = _aimMagnitude >= MinActiveTilt
@@ -156,12 +177,12 @@ namespace VClone.Minigame
             UpdateProgressAndAudio(deltaDeg);
             DrawCompactRing(_targetVehicle, deltaDeg, usingKeyboard);
 
-            if (_progress >= 1.0f && _displayProgress >= 0.985f)
+            if (_progress >= 1.0f && _displayProgress >= 0.998f)
             {
                 _progress = 1.0f;
                 _displayProgress = 1.0f;
+                _fullHoldUntil = Game.GameTime + 150;
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hack_Success", "DLC_HEIST_BIOLAB_PREP_HACKING_SOUNDS", true);
-                BeginPutAway(franklin, MinigameOutcome.Succeeded);
             }
 
             return MinigameOutcome.Running;
@@ -180,6 +201,7 @@ namespace VClone.Minigame
 
             IsActive = false;
             _targetVehicle = null;
+            _fullHoldUntil = 0;
             _putAwayEndAt = 0;
             _loopAnimStarted = false;
         }
@@ -395,6 +417,13 @@ namespace VClone.Minigame
                 return;
             }
 
+            if (totalDeg >= 359.2f)
+            {
+                for (float rot = 0f; rot < 360f; rot += BodySliceStepDeg)
+                    DrawSlice(_bodySegment, center, rot);
+                return;
+            }
+
             for (float rot = BodySliceHalfDeg; rot < totalDeg - BodySliceHalfDeg; rot += BodySliceStepDeg)
                 DrawSlice(_bodySegment, center, rot);
 
@@ -471,11 +500,16 @@ namespace VClone.Minigame
             if (_targetVehicle == null || !_targetVehicle.Exists() || !_targetVehicle.IsAlive)
                 return false;
 
-            if (_targetVehicle.Speed > 1.0f || !_targetVehicle.IsSeatFree(VehicleSeat.Driver))
-                return false;
+            return _targetVehicle.Speed <= 1.0f && _targetVehicle.IsSeatFree(VehicleSeat.Driver);
+        }
+
+        private bool DidPlayerWalkAway(Ped player)
+        {
+            if (player.Speed >= CancelWalkSpeed)
+                return true;
 
             float dist = Vector3.Distance(player.Position, VehicleFilter.GetDriverDoorWorldPos(_targetVehicle));
-            return dist <= MaxInteractDistance;
+            return dist > MaxInteractDistance;
         }
 
         private static bool WasCancelPressed()
@@ -490,11 +524,11 @@ namespace VClone.Minigame
             return diff > 180f ? 360f - diff : diff;
         }
 
-        private static void FaceDriverDoor(Ped franklin, Vehicle vehicle)
+        // natural smooth turn instead of snapping heading in 1 frame
+        private static void TurnNaturallyTowardDoor(Ped player, Vehicle vehicle)
         {
-            Vector3 dir = VehicleFilter.GetDriverDoorWorldPos(vehicle) - franklin.Position;
-            if (dir.LengthSquared() > 0.001f)
-                franklin.Heading = Function.Call<float>(Hash.GET_HEADING_FROM_VECTOR_2D, dir.X, dir.Y);
+            Vector3 doorPos = VehicleFilter.GetDriverDoorWorldPos(vehicle);
+            Function.Call(Hash.TASK_TURN_PED_TO_FACE_COORD, player.Handle, doorPos.X, doorPos.Y, doorPos.Z, 550);
         }
 
         private void EnsureSprites()
@@ -514,13 +548,11 @@ namespace VClone.Minigame
             _spritesReady = true;
         }
 
+        // leave wasd free so walking away naturally cancels the clone
         private static void SuppressPlayerControls()
         {
             Game.DisableControlThisFrame(Control.LookLeftRight);
             Game.DisableControlThisFrame(Control.LookUpDown);
-            Game.DisableControlThisFrame(Control.MoveLeftRight);
-            Game.DisableControlThisFrame(Control.MoveUpDown);
-            Game.DisableControlThisFrame(Control.Sprint);
             Game.DisableControlThisFrame(Control.Jump);
             Game.DisableControlThisFrame(Control.Enter);
             Game.DisableControlThisFrame(Control.Context);

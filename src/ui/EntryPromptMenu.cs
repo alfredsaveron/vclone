@@ -38,6 +38,14 @@ namespace VClone.UI
             _inputCooldownUntil = Game.GameTime + durationMs;
         }
 
+        // pre-generate pngs at script startup so walking up to a car later never hitches
+        public void Warmup()
+        {
+            GetSpritesFor(CharacterTheme.Franklin);
+            GetSpritesFor(CharacterTheme.Michael);
+            GetSpritesFor(CharacterTheme.Trevor);
+        }
+
         public EntryChoice UpdateAndDraw(Vehicle target, CharacterTheme theme)
         {
             if (target == null || !target.Exists())
