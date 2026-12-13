@@ -258,7 +258,7 @@ namespace VClone.Unlock
 
                 // short pause after hangup before burner sms + blip drop in
                 _callStage = CallSequenceStage.DelayedSms;
-                _callNextAt = Game.GameTime + 1150;
+                _callNextAt = Game.GameTime + 1400;
                 return;
             }
 
@@ -297,10 +297,10 @@ namespace VClone.Unlock
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
 
                     string body = _callWasAlreadyActive
-                        ? "You already got the spot."
+                        ? "Line's dead."
                         : (_callCharacter == PlayableCharacter.Michael
-                            ? "Up north. Don't bring company."
-                            : "Down by the docks. Just you.");
+                            ? "4401 // No tail."
+                            : "Pier 400 // Signal active.");
 
                     ShowBurnerSms("NO CALLER ID", string.Empty, body);
                     _callStage = CallSequenceStage.Idle;
@@ -370,7 +370,7 @@ namespace VClone.Unlock
                 return;
 
             Game.DisableControlThisFrame(Control.Context);
-            DrawHelpText("Press ~INPUT_CONTEXT~ to take the file.");
+            DrawHelpText("Press ~INPUT_CONTEXT~ to sync.");
 
             if (Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.Context))
                 StartDownloadSequence(player, currentChar);
@@ -479,7 +479,7 @@ namespace VClone.Unlock
                 _hackerPed = null;
             }
 
-            ShowBurnerSms("NO CALLER ID", string.Empty, "We're done here. Forget this number.");
+            ShowBurnerSms("NO CALLER ID", string.Empty, "Payload active. Wipe this thread.");
             _downloading = false;
         }
 
