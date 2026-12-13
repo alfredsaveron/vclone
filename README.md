@@ -39,9 +39,10 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
   <img src="docs/images/installation.png" alt="Installation" width="680" />
 </p>
 
-1. Build the project (`dotnet build --no-restore -c Release`) or grab `VClone.dll` from releases.
-2. Drop `VClone.dll` into your `GTA V/scripts/` folder.
-3. Launch Story Mode.
+1. Build the project (`dotnet build --no-restore -c Release`) or grab `VClone-alpha-v1.dll` from releases.
+2. Open your main `GTA V` folder and create a `scripts` folder if you don't already have one.
+3. Drop `VClone-alpha-v1.dll` into `GTA V/scripts/`.
+4. Launch Story Mode.
 
 > [!IMPORTANT]
 > This is an experimental hobby project made for anyone who can't meet the requirements to play GTA VI yet. **Since it's a side project, expect a few bugs here and there.**
