@@ -35,9 +35,13 @@ namespace VClone.Vehicles
         private int _pendingSellPrice;
         private int _pendingSellAt;
 
+        private static readonly int BuffaloSHash = Game.GenerateHash("buffalo2");
+        private static readonly int TailgaterHash = Game.GenerateHash("tailgater");
+        private static readonly int BodhiHash = Game.GenerateHash("bodhi2");
+
         public void RegisterClonedVehicle(Vehicle vehicle, CharacterTheme theme)
         {
-            if (vehicle == null || !vehicle.Exists())
+            if (vehicle == null || !vehicle.Exists() || IsProtagonistPersonalCar(vehicle))
                 return;
 
             _clonedHandles.Add(vehicle.Handle);
@@ -337,6 +341,12 @@ namespace VClone.Vehicles
             float crashPenalty = 1.0f - Math.Min(0.65f, crashes * 0.07f);
 
             return Math.Max(300, (int)((basePrice + modelVariance) * healthFactor * crashPenalty));
+        }
+
+        private static bool IsProtagonistPersonalCar(Vehicle vehicle)
+        {
+            int hash = vehicle.Model.Hash;
+            return hash == BuffaloSHash || hash == TailgaterHash || hash == BodhiHash;
         }
 
         private static bool IsLuxuryClass(VehicleClass vehicleClass)
