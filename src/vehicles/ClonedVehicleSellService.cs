@@ -34,6 +34,7 @@ namespace VClone.Vehicles
         private Vehicle _pendingSellVehicle;
         private int _pendingSellPrice;
         private int _pendingSellAt;
+        private int _nextPruneAt;
 
         private static readonly int BuffaloSHash = Game.GenerateHash("buffalo2");
         private static readonly int TailgaterHash = Game.GenerateHash("tailgater");
@@ -56,6 +57,12 @@ namespace VClone.Vehicles
 
         public void Tick(Ped player, CharacterTheme theme)
         {
+            if (Game.GameTime >= _nextPruneAt)
+            {
+                _nextPruneAt = Game.GameTime + 30000;
+                PruneMissingHandles();
+            }
+
             if (ProcessPendingSell(player))
                 return;
 
@@ -122,6 +129,57 @@ namespace VClone.Vehicles
         public void Dispose()
         {
             RemoveBlip();
+            if (_pendingSellVehicle != null)
+            {
+                _pendingSellVehicle = null;
+                Screen.FadeIn(0);
+            }
+
+            _clonedHandles.Clear();
+            _smsSentHandles.Clear();
+            _repairedTooSoon.Clear();
+            _repairSmsSent.Clear();
+            _clonedAt.Clear();
+            _clonedUtc.Clear();
+            _lastBodyHealth.Clear();
+            _lastEngineHealth.Clear();
+            _crashCounts.Clear();
+            _lastCrashAt.Clear();
+        }
+
+        private void PruneMissingHandles()
+        {
+            if (_clonedHandles.Count == 0)
+                return;
+
+            List<int> stale = null;
+            foreach (int handle in _clonedHandles)
+            {
+                if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                {
+                    if (stale == null)
+                        stale = new List<int>();
+                    stale.Add(handle);
+                }
+            }
+
+            if (stale == null)
+                return;
+
+            for (int i = 0; i < stale.Count; i++)
+            {
+                int h = stale[i];
+                _clonedHandles.Remove(h);
+                _smsSentHandles.Remove(h);
+                _repairedTooSoon.Remove(h);
+                _repairSmsSent.Remove(h);
+                _clonedAt.Remove(h);
+                _clonedUtc.Remove(h);
+                _lastBodyHealth.Remove(h);
+                _lastEngineHealth.Remove(h);
+                _crashCounts.Remove(h);
+                _lastCrashAt.Remove(h);
+            }
         }
 
         private void TrySendDelayedLuxurySms(Vehicle veh, CharacterTheme theme)
