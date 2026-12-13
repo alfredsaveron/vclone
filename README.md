@@ -7,9 +7,9 @@
 </p>
 
 > [!WARNING]
-> **Singleplayer only.** Do not use this in GTA Online, FiveM, or any multiplayer environment.
+> **Singleplayer only.** Please do not use this mod in GTA Online, FiveM, or any other multiplayer environment, it is strictly built for Story Mode.
 
-> GTA Online uses BattlEye and script-hook detection, so running client mods online will get your account flagged or permanently suspended. **Always** remove `VClone.dll` and ScriptHook files from your `scripts/` folder before launching Online.
+> GTA Online uses BattlEye and script-hook detection, so running client mods online will almost certainly get your account flagged or permanently banned. Always remember to remove `VClone-alpha-v1.dll` (and your ScriptHook files) from the `scripts/` folder before playing GTA Online, just to be safe and clean.
 
 A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Santos, steal parked cars quietly, dodge witnesses, and fence hot rides at Los Santos International Airport Customs.
 
