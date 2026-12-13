@@ -2,6 +2,10 @@
 
 ![Banner](docs/images/banner.png)
 
+<p align="center">
+  <a href="https://github.com/alfredsaveron/vclone"><img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/compact/available/github_46h.png" alt="GitHub"></a>
+</p>
+
 > [!WARNING]
 > **Singleplayer only.** Do not use this in GTA Online, FiveM, or any multiplayer environment.
 
