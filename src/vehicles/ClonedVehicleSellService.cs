@@ -150,7 +150,7 @@ namespace VClone.Vehicles
                 new PointF(10f, 6f),
                 0.36f,
                 Color.White,
-                Font.ChaletLondon,
+                GTA.UI.Font.ChaletLondon,
                 Alignment.Left
             ));
             header.Draw();
@@ -180,7 +180,7 @@ namespace VClone.Vehicles
                 new PointF(10f, 4f),
                 0.33f,
                 fg,
-                Font.ChaletLondon,
+                GTA.UI.Font.ChaletLondon,
                 Alignment.Left
             ));
             row.Draw();
