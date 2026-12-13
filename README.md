@@ -33,7 +33,7 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
 
 - Grand Theft Auto V Legacy Edition
 - [ScriptHookV](http://www.dev-c.com/gtav/scripthookv/)
-- [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) (v3)
+- [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) (v3 / Nightly recommended)
 
 <p align="center">
   <img src="docs/images/installation.png" alt="Installation" width="680" />
