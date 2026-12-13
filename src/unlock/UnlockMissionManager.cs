@@ -283,6 +283,7 @@ namespace VClone.Unlock
 
                 case CallSequenceStage.HangUp:
                     Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
+                    Function.Call(Hash.DESTROY_MOBILE_PHONE);
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
 
                     if (_callCharacter != PlayableCharacter.Franklin && !_store.IsUnlocked(_callCharacter))
@@ -499,8 +500,8 @@ namespace VClone.Unlock
             Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, body);
             Function.Call(
                 Hash.END_TEXT_COMMAND_THEFEED_POST_MESSAGETEXT,
-                "CHAR_BLOCKED",
-                "CHAR_BLOCKED",
+                "CHAR_EPSILON",
+                "CHAR_EPSILON",
                 true,
                 1,
                 sender,
