@@ -95,6 +95,7 @@ namespace VClone
             {
                 _entryController.CompleteClonedEntry(player, cloneTarget);
                 ApplyRestrictedZoneWanted(player.Position);
+                WitnessAlertService.CheckAndAlert(player, cloneTarget.Handle);
                 _sellService.RegisterClonedVehicle(cloneTarget, CharacterTheme.For(CharacterTheme.Identify(player)));
             }
             else if (outcome == MinigameOutcome.Cancelled)
