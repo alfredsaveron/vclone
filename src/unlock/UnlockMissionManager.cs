@@ -213,10 +213,10 @@ namespace VClone.Unlock
 
         private bool CanTriggerUnlockCall(PlayableCharacter character)
         {
-            if (character != PlayableCharacter.Michael && character != PlayableCharacter.Trevor)
+            if (character == PlayableCharacter.None)
                 return false;
 
-            return !_store.IsUnlocked(character) && _callStage == CallSequenceStage.Idle;
+            return _callStage == CallSequenceStage.Idle;
         }
 
         private void ResetDialBuffers()
@@ -285,7 +285,7 @@ namespace VClone.Unlock
                     Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
 
-                    if (_callCharacter != PlayableCharacter.Franklin)
+                    if (_callCharacter != PlayableCharacter.Franklin && !_store.IsUnlocked(_callCharacter))
                     {
                         _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
                         _store.SetMissionActive(_callCharacter);
@@ -296,14 +296,14 @@ namespace VClone.Unlock
                     break;
 
                 case CallSequenceStage.DelayedSms:
-                    if (_callCharacter != PlayableCharacter.Franklin)
+                    if (_callCharacter != PlayableCharacter.Franklin && !_store.IsUnlocked(_callCharacter))
                     {
                         SyncMissionBlip(_callCharacter);
                     }
 
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
 
-                    string body = _callCharacter == PlayableCharacter.Franklin
+                    string body = _callCharacter == PlayableCharacter.Franklin || _store.IsUnlocked(_callCharacter)
                         ? "You already carry the signal. Don't call this number again."
                         : (_callWasAlreadyActive
                             ? "Line's dead."
