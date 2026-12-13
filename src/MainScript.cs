@@ -20,6 +20,7 @@ namespace VClone
         private readonly KeyCloneMinigame _clonerMinigame = new KeyCloneMinigame();
         private readonly VehicleEntryController _entryController = new VehicleEntryController();
         private readonly UnlockMissionManager _unlockManager = new UnlockMissionManager();
+        private readonly ClonedVehicleSellService _sellService = new ClonedVehicleSellService();
 
         private Vehicle _nearbyTarget;
         private int _nextTargetScanAt;
@@ -43,6 +44,7 @@ namespace VClone
         {
             _clonerMinigame.AbortImmediate(Game.Player.Character);
             _unlockManager.Cleanup();
+            _sellService.Dispose();
         }
 
         private void OnTick(object sender, EventArgs e)
@@ -52,6 +54,7 @@ namespace VClone
 
             _entryController.TickBackground(player);
             _unlockManager.Tick(player, character);
+            _sellService.Tick(player, CharacterTheme.For(character));
 
             if (!CanRunClonerOnFoot(player, character))
             {
@@ -91,6 +94,8 @@ namespace VClone
             if (outcome == MinigameOutcome.Succeeded)
             {
                 _entryController.CompleteClonedEntry(player, cloneTarget);
+                ApplyRestrictedZoneWanted(player.Position);
+                _sellService.RegisterClonedVehicle(cloneTarget, CharacterTheme.For(CharacterTheme.Identify(player)));
             }
             else if (outcome == MinigameOutcome.Cancelled)
             {
@@ -136,6 +141,34 @@ namespace VClone
                     _entryController.StartSmashWindowEntry(player, _nearbyTarget);
                     _nearbyTarget = null;
                     break;
+            }
+        }
+
+        private static readonly Vector3[] RestrictedCloneZones =
+        {
+            new Vector3(441.2f, -981.9f, 30.7f),
+            new Vector3(-1108.4f, -845.1f, 19.3f),
+            new Vector3(638.5f, 1.7f, 82.8f),
+            new Vector3(826.8f, -1290.0f, 28.2f),
+            new Vector3(1853.2f, 3686.5f, 34.3f),
+            new Vector3(-448.2f, 6008.1f, 31.7f),
+            new Vector3(360.5f, -1584.4f, 29.3f),
+            new Vector3(-561.0f, -131.0f, 38.0f),
+            new Vector3(-695.0f, 47.0f, 44.0f)
+        };
+
+        private static void ApplyRestrictedZoneWanted(Vector3 position)
+        {
+            if (Game.Player.WantedLevel >= 1)
+                return;
+
+            for (int i = 0; i < RestrictedCloneZones.Length; i++)
+            {
+                if (Vector3.Distance(position, RestrictedCloneZones[i]) <= 50.0f)
+                {
+                    Game.Player.WantedLevel = 1;
+                    return;
+                }
             }
         }
 
