@@ -31,8 +31,6 @@ namespace VClone.Vehicles
         private Blip _lsiaBlip;
         private PlayableCharacter _blipOwner = PlayableCharacter.None;
         private DateTime _lastSellUtc = DateTime.MinValue;
-        private Vehicle _pendingDeleteVehicle;
-        private int _pendingDeleteDeadline;
 
         public void RegisterClonedVehicle(Vehicle vehicle, CharacterTheme theme)
         {
@@ -51,8 +49,6 @@ namespace VClone.Vehicles
 
         public void Tick(Ped player, CharacterTheme theme)
         {
-            ProcessPendingSoldVehicle(player);
-
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
                 RemoveBlip();
@@ -181,26 +177,6 @@ namespace VClone.Vehicles
             return elapsed < total ? total - elapsed : TimeSpan.Zero;
         }
 
-        private void ProcessPendingSoldVehicle(Ped player)
-        {
-            if (_pendingDeleteVehicle == null)
-                return;
-
-            if (!_pendingDeleteVehicle.Exists())
-            {
-                _pendingDeleteVehicle = null;
-                return;
-            }
-
-            bool playerStillInside = player != null && player.Exists() && player.IsInVehicle(_pendingDeleteVehicle);
-            if (!playerStillInside || Game.GameTime >= _pendingDeleteDeadline)
-            {
-                _pendingDeleteVehicle.IsPersistent = false;
-                _pendingDeleteVehicle.Delete();
-                _pendingDeleteVehicle = null;
-            }
-        }
-
         private void SellVehicle(Ped player, Vehicle veh, int price)
         {
             _clonedHandles.Remove(veh.Handle);
@@ -218,10 +194,12 @@ namespace VClone.Vehicles
             Game.Player.Money += price;
             Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "LOCAL_PLYR_CASH_COUNTER_COMPLETE", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
 
-            player.Task.LeaveVehicle(veh, LeaveVehicleFlags.None);
+            Vector3 dropPos = player.Position;
+            player.Task.ClearAllImmediately();
+            player.PositionNoOffset = dropPos;
 
-            _pendingDeleteVehicle = veh;
-            _pendingDeleteDeadline = Game.GameTime + 4000;
+            veh.IsPersistent = false;
+            veh.Delete();
         }
 
         private void TrackEarlyRepair(Vehicle veh)
