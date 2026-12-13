@@ -181,7 +181,7 @@ namespace VClone.Minigame
             {
                 _progress = 1.0f;
                 _displayProgress = 1.0f;
-                _fullHoldUntil = Game.GameTime + 150;
+                _fullHoldUntil = Game.GameTime + 450;
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hack_Success", "DLC_HEIST_BIOLAB_PREP_HACKING_SOUNDS", true);
             }
 
