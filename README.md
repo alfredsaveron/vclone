@@ -2,11 +2,12 @@
 
 ![Banner](docs/images/banner.png)
 
-An experimental GTA V singleplayer mod that brings the GTA VI-style key-cloning mechanic into GTA V Story Mode, so you can steal parked cars quietly instead of smashing the window every time.
-
 > [!WARNING]
 > **Singleplayer only.** Do not use this in GTA Online, FiveM, or any multiplayer environment.
+
 > GTA Online uses BattlEye and script-hook detection, so running client mods online will get your account flagged or permanently suspended. Always remove `VClone.dll` and ScriptHook files from your `scripts/` folder before launching Online.
+
+A GTA V singleplayer mod that brings GTA VI's key-cloning mechanic into Los Santos—steal parked cars quietly, dodge witnesses, and fence hot rides at LSIA.
 
 ## Features
 
@@ -38,6 +39,5 @@ An experimental GTA V singleplayer mod that brings the GTA VI-style key-cloning 
 2. Drop `VClone.dll` into your `GTA V/scripts/` folder.
 3. Launch Story Mode.
 
-## Disclaimer
-
-This is an experimental hobby project made for anyone who can't meet the requirements to play GTA VI yet. Since it's a side project, expect a few bugs here and there.
+> [!IMPORTANT]
+> This is an experimental hobby project made for anyone who can't meet the requirements to play GTA VI yet. Since it's a side project, expect a few bugs here and there.
