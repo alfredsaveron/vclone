@@ -10,29 +10,29 @@ An experimental GTA V singleplayer mod that brings the GTA VI-style key-cloning 
 
 ## Features
 
-- **Key Cloning Minigame:** Walk up to a parked car and clone the key fob instead of smashing the window. Keep the signal aligned until the ring fills up.
-- **Character Progression:** Franklin starts with the cloner. Michael and Trevor have to dial `555` on their phone to track down the hardware first.
-- **Classic:** Old cars use physical turn keys, so you can't clone them.
-- **Witnesses & Hot Zones:** Cloning keys in front of people or too close to police stations & the Epsilon building will get you a 1-star wanted level.
-- **LSIA Chop Shop:** Bring cloned cars to the spot right outside LSIA Customs to fence them for cash.
-  - Payout depends on vehicle class, health, and how many times you crashed it on the way.
-  - If you repair the car within 5 minutes of cloning it, the buyer won't take it.
-  - 15-minute real-time cooldown between sales.
-  - Protagonist personal vehicles can't be sold.
+- **Key Cloning:** Clone parked cars quietly instead of smashing the window.
+- **Unlock Progression:** Franklin starts with it; Michael & Trevor dial `555` to get the hardware/app.
+- **Classic Cars Excluded:** Old cars use physical keys and can't be cloned.
+- **Witnesses & Hot Zones:** Cloning near people, police stations, or the Epsilon building triggers 1 star.
+- **LSIA Chop Shop:** Fence cloned cars outside LSIA Customs (payout scales with class, health & crashes; 15m cooldown; no quick-repair flips).
 
 ## Preview
 
-![Key Cloning](docs/images/clone.gif)
+<img src="docs/images/clone.gif" alt="Key Cloning" width="100%" />
 
-![Selling at LSIA Customs](docs/images/selling.gif)
+<img src="docs/images/selling.gif" alt="Selling at LSIA Customs" width="100%" />
 
-## Requirements
+<p align="center">
+  <img src="docs/images/requirements.png" alt="Requirements" />
+</p>
 
 - Grand Theft Auto V Legacy Edition
 - [ScriptHookV](http://www.dev-c.com/gtav/scripthookv/)
 - [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) (v3)
 
-## Installation
+<p align="center">
+  <img src="docs/images/installation.png" alt="Installation" />
+</p>
 
 1. Build the project (`dotnet build --no-restore -c Release`) or grab `VClone.dll` from releases.
 2. Drop `VClone.dll` into your `GTA V/scripts/` folder.
