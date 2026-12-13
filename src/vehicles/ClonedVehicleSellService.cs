@@ -31,6 +31,9 @@ namespace VClone.Vehicles
         private Blip _lsiaBlip;
         private PlayableCharacter _blipOwner = PlayableCharacter.None;
         private DateTime _lastSellUtc = DateTime.MinValue;
+        private Vehicle _pendingSellVehicle;
+        private int _pendingSellPrice;
+        private int _pendingSellAt;
 
         public void RegisterClonedVehicle(Vehicle vehicle, CharacterTheme theme)
         {
@@ -49,6 +52,9 @@ namespace VClone.Vehicles
 
         public void Tick(Ped player, CharacterTheme theme)
         {
+            if (ProcessPendingSell(player))
+                return;
+
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
                 RemoveBlip();
@@ -91,7 +97,7 @@ namespace VClone.Vehicles
                 return;
 
             int price = CalculateSellPrice(veh);
-            Screen.ShowHelpTextThisFrame("Press ~INPUT_CONTEXT~ to sell cloned vehicle ($" + price.ToString("N0") + ").");
+            Screen.ShowHelpTextThisFrame("Press ~INPUT_CONTEXT~ to sell cloned vehicle ($" + price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + ").");
 
             if (Game.IsControlJustPressed(Control.Context))
             {
@@ -177,6 +183,37 @@ namespace VClone.Vehicles
             return elapsed < total ? total - elapsed : TimeSpan.Zero;
         }
 
+        private bool ProcessPendingSell(Ped player)
+        {
+            if (_pendingSellVehicle == null)
+                return false;
+
+            if (Game.GameTime < _pendingSellAt)
+                return true;
+
+            Vehicle veh = _pendingSellVehicle;
+            int price = _pendingSellPrice;
+            _pendingSellVehicle = null;
+
+            Game.Player.Money += price;
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "LOCAL_PLYR_CASH_COUNTER_COMPLETE", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
+
+            if (player != null && player.Exists())
+            {
+                player.Task.ClearAllImmediately();
+                player.PositionNoOffset = LsiaSellPos;
+            }
+
+            if (veh.Exists())
+            {
+                veh.IsPersistent = false;
+                veh.Delete();
+            }
+
+            Screen.FadeIn(500);
+            return true;
+        }
+
         private void SellVehicle(Ped player, Vehicle veh, int price)
         {
             _clonedHandles.Remove(veh.Handle);
@@ -191,15 +228,10 @@ namespace VClone.Vehicles
             _lastCrashAt.Remove(veh.Handle);
             _lastSellUtc = DateTime.UtcNow;
 
-            Game.Player.Money += price;
-            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "LOCAL_PLYR_CASH_COUNTER_COMPLETE", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
-
-            Vector3 dropPos = player.Position;
-            player.Task.ClearAllImmediately();
-            player.PositionNoOffset = dropPos;
-
-            veh.IsPersistent = false;
-            veh.Delete();
+            _pendingSellVehicle = veh;
+            _pendingSellPrice = price;
+            _pendingSellAt = Game.GameTime + 550;
+            Screen.FadeOut(500);
         }
 
         private void TrackEarlyRepair(Vehicle veh)
