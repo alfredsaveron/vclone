@@ -46,7 +46,6 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
 > [!IMPORTANT]
 > This is an experimental hobby project made for anyone who can't meet the requirements to play GTA VI yet. **Since it's a side project, expect a few bugs here and there.**
 
-
 ## License
 
 [GPL-3.0](LICENSE)
