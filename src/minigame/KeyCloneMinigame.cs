@@ -177,7 +177,7 @@ namespace VClone.Minigame
             UpdateProgressAndAudio(deltaDeg);
             DrawCompactRing(_targetVehicle, deltaDeg, usingKeyboard);
 
-            if (_progress >= 1.0f && _displayProgress >= 0.998f)
+            if (_progress >= 1.0f && _displayProgress >= 1.0f)
             {
                 _progress = 1.0f;
                 _displayProgress = 1.0f;
@@ -356,6 +356,8 @@ namespace VClone.Minigame
             // smooth lerp so ring fills like liquid instead of stepping
             float lerpFactor = Math.Min(1.0f, dt * 16.0f);
             _displayProgress += (_progress - _displayProgress) * lerpFactor;
+            if (_progress >= 1.0f && _displayProgress >= 0.999f)
+                _displayProgress = 1.0f;
 
             if (_aimMagnitude < MinActiveTilt)
                 return;
