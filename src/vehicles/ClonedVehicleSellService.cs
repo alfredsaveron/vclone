@@ -136,7 +136,7 @@ namespace VClone.Vehicles
 
         private void DrawCustomsMenu(int price, bool onCooldown, TimeSpan remaining)
         {
-            float x = 0.08f;
+            float x = 0.70f;
             float y = 0.16f;
             float width = 0.24f;
 
@@ -282,17 +282,10 @@ namespace VClone.Vehicles
             Game.Player.Money += price;
             Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "LOCAL_PLYR_CASH_COUNTER_COMPLETE", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
 
-            TaskSequence walkOut = new TaskSequence();
-            walkOut.AddTask.LeaveVehicle(veh, LeaveVehicleFlags.None);
-            walkOut.AddTask.GoTo(LsiaExitPos);
-            walkOut.Close();
-            player.Task.PerformSequence(walkOut);
-            walkOut.Dispose();
+            player.Task.LeaveVehicle(veh, LeaveVehicleFlags.None);
 
             _pendingDeleteVehicle = veh;
             _pendingDeleteDeadline = Game.GameTime + 4000;
-
-            Notification.Show("~g~Vehicle sold for $" + price.ToString("N0") + ".");
         }
 
         private void TrackVehicleCrash(Vehicle veh)
