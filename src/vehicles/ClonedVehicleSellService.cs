@@ -46,15 +46,11 @@ namespace VClone.Vehicles
 
         public void Tick(Ped player, CharacterTheme theme)
         {
-            if (theme != null)
-            {
-                SyncBlip(theme);
-            }
-
             ProcessPendingSoldVehicle(player);
 
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
+                RemoveBlip();
                 _menuDismissedForVisit = false;
                 _selectedIndex = 0;
                 return;
@@ -63,12 +59,28 @@ namespace VClone.Vehicles
             Vehicle veh = player.CurrentVehicle;
             if (veh == null || !veh.Exists() || !_clonedHandles.Contains(veh.Handle))
             {
+                RemoveBlip();
                 _menuDismissedForVisit = false;
                 return;
             }
 
             if (veh.Driver != player)
+            {
+                RemoveBlip();
                 return;
+            }
+
+            TimeSpan remainingCooldown = GetRemainingCooldown();
+            bool onCooldown = remainingCooldown > TimeSpan.Zero;
+
+            if (onCooldown || theme == null)
+            {
+                RemoveBlip();
+            }
+            else
+            {
+                SyncBlip(theme);
+            }
 
             TrackVehicleCrash(veh);
             TrySendDelayedLuxurySms(veh, theme);
@@ -84,8 +96,6 @@ namespace VClone.Vehicles
                 return;
 
             int price = CalculateSellPrice(veh);
-            TimeSpan remainingCooldown = GetRemainingCooldown();
-            bool onCooldown = remainingCooldown > TimeSpan.Zero;
             DrawCustomsMenu(price, onCooldown, remainingCooldown);
 
             if (Game.IsControlJustPressed(Control.FrontendUp) || Game.IsControlJustPressed(Control.FrontendDown))
