@@ -27,11 +27,32 @@ namespace VClone.Vehicles
             "windsor", "windsor2", "oracle", "oracle2", "sentinel", "sentinel2", "zion", "zion2",
             "baller2", "baller3", "baller4", "baller5", "baller6", "baller7",
             "dubsta", "dubsta2", "huntley", "rocoto", "xls", "xls2",
-            "toros", "novak", "rebla", "jubilee", "astron", "iwagen"
+            "toros", "novak", "rebla", "jubilee", "astron", "iwagen",
+            "komoda", "jugular", "paragon", "vstr", "revolter", "reaper",
+            "zentorno", "t20", "osiris", "nero", "tempesta", "krieger",
+            "emerus", "ignus", "zeno", "italigtb", "pfister811", "prototipo",
+            "tezeract", "tyrant", "xa21", "vagner", "visione"
         );
 
         private static readonly HashSet<int> ClassExceptions = HashModels(
             "blista2", "blista3", "veto", "veto2", "raptor", "caddy", "caddy2", "caddy3"
+        );
+
+        private static readonly HashSet<int> ClassicBeaterHashes = HashModels(
+            "tornado", "tornado2", "tornado3", "tornado4",
+            "voodoo", "voodoo2", "emperor", "emperor2",
+            "surfer", "surfer2", "ratloader", "rebel",
+            "peyote", "manana", "regina", "glendale",
+            "warrener", "rhapsody", "blade", "buccaneer",
+            "chino", "sabregt", "virgo", "vigero",
+            "dukes", "stalion", "picador", "slamvan",
+            "journey", "camper", "bfinjection", "youga",
+            "tornado5", "tornado6", "ratloader2", "rebel2",
+            "romero", "hotknife", "frankenstange", "clique",
+            "hustler", "tulip", "vamos", "hermes",
+            "peyote2", "dynasty", "nebula", "savestra",
+            "retinue", "retinue2", "michelli", "fagaloa",
+            "cheburek", "issi3", "weevil", "brioso2", "club"
         );
 
         public static bool IsFranklin(Ped ped)
@@ -77,10 +98,18 @@ namespace VClone.Vehicles
                 return false;
 
             // skip personal story rides (buffalo s, tailgater, bodhi)
-            if (IsProtagonistPersonalCar(vehicle))
+            if (IsProtagonistPersonalCar(vehicle) || IsClassicOrBeaterCar(vehicle))
                 return false;
 
             return HasClosedDoorAndIntactWindow(vehicle);
+        }
+
+        private static bool IsClassicOrBeaterCar(Vehicle vehicle)
+        {
+            if (vehicle.ClassType == VehicleClass.SportsClassics)
+                return true;
+
+            return ClassicBeaterHashes.Contains(vehicle.Model.Hash);
         }
 
         public static Vehicle FindClosestTarget(Ped franklin, float maxDoorDist, ISet<int> ignoredHandles)

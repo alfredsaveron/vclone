@@ -206,7 +206,7 @@ namespace VClone.Vehicles
 
             if (veh.Exists())
             {
-                veh.IsPersistent = false;
+                Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, veh.Handle, true, true);
                 veh.Delete();
             }
 
