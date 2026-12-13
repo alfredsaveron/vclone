@@ -103,7 +103,7 @@ namespace VClone.Minigame
 
             bool highTier = VehicleFilter.IsHighTier(target);
             _sweetHalfWindowDeg = highTier ? 16f : 23f;
-            _fillSpeedPerSec = highTier ? 0.48f : 0.72f;
+            _fillSpeedPerSec = highTier ? 0.28f : 0.42f;
             _sweetSpotDeg = (float)(_rng.NextDouble() * 360.0);
 
             TurnNaturallyTowardDoor(player, target);
