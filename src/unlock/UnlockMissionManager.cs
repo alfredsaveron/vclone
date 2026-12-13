@@ -285,22 +285,31 @@ namespace VClone.Unlock
                     Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
 
-                    _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
-                    _store.SetMissionActive(_callCharacter);
+                    if (_callCharacter != PlayableCharacter.Franklin)
+                    {
+                        _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
+                        _store.SetMissionActive(_callCharacter);
+                    }
 
                     _closePhoneUntil = Game.GameTime + 400;
                     _callStage = CallSequenceStage.ClosingPhone;
                     break;
 
                 case CallSequenceStage.DelayedSms:
-                    SyncMissionBlip(_callCharacter);
+                    if (_callCharacter != PlayableCharacter.Franklin)
+                    {
+                        SyncMissionBlip(_callCharacter);
+                    }
+
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
 
-                    string body = _callWasAlreadyActive
-                        ? "Line's dead."
-                        : (_callCharacter == PlayableCharacter.Michael
-                            ? "4401 // No tail."
-                            : "Pier 400 // Signal active.");
+                    string body = _callCharacter == PlayableCharacter.Franklin
+                        ? "You already carry the signal. Don't call this number again."
+                        : (_callWasAlreadyActive
+                            ? "Line's dead."
+                            : (_callCharacter == PlayableCharacter.Michael
+                                ? "4401 // No tail."
+                                : "Pier 400 // Signal active."));
 
                     ShowBurnerSms("NO CALLER ID", string.Empty, body);
                     _callStage = CallSequenceStage.Idle;
