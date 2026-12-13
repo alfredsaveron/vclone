@@ -13,8 +13,8 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
 
 - **Key Cloning:** Clone parked cars quietly instead of smashing the window.
 - **Unlock Progression:** Franklin starts with it; Michael & Trevor dial `555` to get the hardware/app.
-- **Classic Cars Excluded:** Old cars use physical keys and can't be cloned.
-- **Witnesses & Hot Zones:** Cloning near people, police stations, or the Epsilon building triggers 1 star.
+- **Classic Cars:** Old cars use physical keys and can't be cloned.
+- **Witnesses and Hot Zones:** Cloning near people, police stations, or the Epsilon building triggers 1 star.
 - **LSIA Chop Shop:** Fence cloned cars outside LSIA Customs (payout scales with class, health & crashes; 15m cooldown; no quick-repair flips).
 
 ## Preview
@@ -24,7 +24,7 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
 <img src="docs/images/selling.gif" alt="Selling at LSIA Customs" width="100%" />
 
 <p align="center">
-  <img src="docs/images/requirements.png" alt="Requirements" width="520" />
+  <img src="docs/images/requirements.png" alt="Requirements" width="680" />
 </p>
 
 - Grand Theft Auto V Legacy Edition
@@ -32,7 +32,7 @@ A singleplayer GTA V mod that brings GTA VI's key-cloning mechanic into Los Sant
 - [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) (v3)
 
 <p align="center">
-  <img src="docs/images/installation.png" alt="Installation" width="520" />
+  <img src="docs/images/installation.png" alt="Installation" width="680" />
 </p>
 
 1. Build the project (`dotnet build --no-restore -c Release`) or grab `VClone.dll` from releases.
