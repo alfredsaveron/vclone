@@ -60,7 +60,7 @@ namespace VClone.Vehicles
             int price = CalculateSellPrice(veh);
             Screen.ShowHelpTextThisFrame("Press ~INPUT_CONTEXT~ to sell cloned vehicle ($" + price.ToString("N0") + ").~n~Drive inside to repair or modify.");
 
-            if (Game.IsControlJustPressed(0, Control.Context))
+            if (Game.IsControlJustPressed(Control.Context))
             {
                 SellVehicle(player, veh, price);
             }
@@ -119,7 +119,7 @@ namespace VClone.Vehicles
             veh.IsPersistent = false;
             veh.Delete();
 
-            Notification.PostTicker("~g~Vehicle sold for $" + price.ToString("N0") + ".", false);
+            Notification.Show("~g~Vehicle sold for $" + price.ToString("N0") + ".");
         }
 
         private void TrackVehicleCrash(Vehicle veh)
