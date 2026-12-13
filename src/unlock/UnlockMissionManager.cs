@@ -213,10 +213,10 @@ namespace VClone.Unlock
 
         private bool CanTriggerUnlockCall(PlayableCharacter character)
         {
-            if (character == PlayableCharacter.None)
+            if (character != PlayableCharacter.Michael && character != PlayableCharacter.Trevor)
                 return false;
 
-            return _callStage == CallSequenceStage.Idle;
+            return !_store.IsUnlocked(character) && _callStage == CallSequenceStage.Idle;
         }
 
         private void ResetDialBuffers()
@@ -286,31 +286,20 @@ namespace VClone.Unlock
                     Function.Call(Hash.DESTROY_MOBILE_PHONE);
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
 
-                    if (_callCharacter != PlayableCharacter.Franklin && !_store.IsUnlocked(_callCharacter))
-                    {
-                        _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
-                        _store.SetMissionActive(_callCharacter);
-                    }
+                    _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
+                    _store.SetMissionActive(_callCharacter);
 
                     _closePhoneUntil = Game.GameTime + 400;
                     _callStage = CallSequenceStage.ClosingPhone;
                     break;
 
                 case CallSequenceStage.DelayedSms:
-                    if (_callCharacter != PlayableCharacter.Franklin && !_store.IsUnlocked(_callCharacter))
-                    {
-                        SyncMissionBlip(_callCharacter);
-                    }
-
+                    SyncMissionBlip(_callCharacter);
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
 
-                    string body = _callCharacter == PlayableCharacter.Franklin || _store.IsUnlocked(_callCharacter)
-                        ? "You already carry the signal. Don't call this number again."
-                        : (_callWasAlreadyActive
-                            ? "Line's dead."
-                            : (_callCharacter == PlayableCharacter.Michael
-                                ? "4401 // No tail."
-                                : "Pier 400 // Signal active."));
+                    string body = _callCharacter == PlayableCharacter.Michael
+                        ? "4401 // No tail."
+                        : "Pier 400 // Signal active.";
 
                     ShowBurnerSms("NO CALLER ID", string.Empty, body);
                     _callStage = CallSequenceStage.Idle;
@@ -500,8 +489,8 @@ namespace VClone.Unlock
             Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, body);
             Function.Call(
                 Hash.END_TEXT_COMMAND_THEFEED_POST_MESSAGETEXT,
-                "CHAR_EPSILON",
-                "CHAR_EPSILON",
+                "CHAR_MP_FM_CONTACT",
+                "CHAR_MP_FM_CONTACT",
                 true,
                 1,
                 sender,
