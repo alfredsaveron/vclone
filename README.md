@@ -24,7 +24,7 @@ A GTA V singleplayer mod that brings GTA VI's key-cloning mechanic into Los Sant
 <img src="docs/images/selling.gif" alt="Selling at LSIA Customs" width="100%" />
 
 <p align="center">
-  <img src="docs/images/requirements.png" alt="Requirements" width="320" />
+  <img src="docs/images/requirements.png" alt="Requirements" width="520" />
 </p>
 
 - Grand Theft Auto V Legacy Edition
@@ -32,7 +32,7 @@ A GTA V singleplayer mod that brings GTA VI's key-cloning mechanic into Los Sant
 - [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) (v3)
 
 <p align="center">
-  <img src="docs/images/installation.png" alt="Installation" width="320" />
+  <img src="docs/images/installation.png" alt="Installation" width="520" />
 </p>
 
 1. Build the project (`dotnet build --no-restore -c Release`) or grab `VClone.dll` from releases.
