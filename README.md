@@ -5,7 +5,7 @@
 > [!WARNING]
 > **Singleplayer only.** Do not use this in GTA Online, FiveM, or any multiplayer environment.
 
-> GTA Online uses BattlEye and script-hook detection, so running client mods online will get your account flagged or permanently suspended. Always remove `VClone.dll` and ScriptHook files from your `scripts/` folder before launching Online.
+> GTA Online uses BattlEye and script-hook detection, so running client mods online will get your account flagged or permanently suspended. **Always** remove `VClone.dll` and ScriptHook files from your `scripts/` folder before launching Online.
 
 A GTA V singleplayer mod that brings GTA VI's key-cloning mechanic into Los Santos—steal parked cars quietly, dodge witnesses, and fence hot rides at LSIA.
 
