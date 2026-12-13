@@ -41,7 +41,8 @@ namespace VClone.Unlock
             FirstBeep,
             SecondBeep,
             HangUp,
-            ClosingPhone
+            ClosingPhone,
+            DelayedSms
         }
 
         private readonly UnlockSaveStore _store = new UnlockSaveStore();
@@ -57,6 +58,7 @@ namespace VClone.Unlock
         private PlayableCharacter _callCharacter;
         private int _callNextAt;
         private int _closePhoneUntil;
+        private bool _callWasAlreadyActive;
 
         private PlayableCharacter _blipOwner = PlayableCharacter.None;
         private Blip _activeBlip;
@@ -254,7 +256,9 @@ namespace VClone.Unlock
                     Function.Call(Hash.CLEAR_PED_SECONDARY_TASK, player.Handle);
                 }
 
-                _callStage = CallSequenceStage.Idle;
+                // short pause after hangup before burner sms + blip drop in
+                _callStage = CallSequenceStage.DelayedSms;
+                _callNextAt = Game.GameTime + 1150;
                 return;
             }
 
@@ -281,22 +285,25 @@ namespace VClone.Unlock
                     Function.Call(Hash.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME, "appcontacts");
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Hang_Up", theme.PhoneSoundSet, true);
 
-                    bool alreadyActive = _store.IsMissionActive(_callCharacter);
+                    _callWasAlreadyActive = _store.IsMissionActive(_callCharacter);
                     _store.SetMissionActive(_callCharacter);
-                    SyncMissionBlip(_callCharacter);
-
-                    string locationText = _callCharacter == PlayableCharacter.Michael
-                        ? "Paleto Bay"
-                        : "Port of South Los Santos";
-
-                    string msg = alreadyActive
-                        ? $"~b~Unknown:~s~ Location is already marked in {locationText}."
-                        : $"~b~Unknown:~s~ Location marked in {locationText}. Come get the app.";
-
-                    Notification.Show(msg);
 
                     _closePhoneUntil = Game.GameTime + 400;
                     _callStage = CallSequenceStage.ClosingPhone;
+                    break;
+
+                case CallSequenceStage.DelayedSms:
+                    SyncMissionBlip(_callCharacter);
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
+
+                    string body = _callWasAlreadyActive
+                        ? "You already got the spot."
+                        : (_callCharacter == PlayableCharacter.Michael
+                            ? "Up north. Don't bring company."
+                            : "Down by the docks. Just you.");
+
+                    ShowBurnerSms("NO CALLER ID", string.Empty, body);
+                    _callStage = CallSequenceStage.Idle;
                     break;
             }
         }
@@ -322,7 +329,7 @@ namespace VClone.Unlock
             _activeBlip = World.CreateBlip(pos);
             _activeBlip.Sprite = BlipSprite.Keycard;
             _activeBlip.Color = theme.BlipColor;
-            _activeBlip.Name = "Key Cloner Contact";
+            _activeBlip.Name = "???";
             _activeBlip.IsShortRange = false;
             _blipOwner = currentChar;
         }
@@ -363,7 +370,7 @@ namespace VClone.Unlock
                 return;
 
             Game.DisableControlThisFrame(Control.Context);
-            DrawHelpText("Press ~INPUT_CONTEXT~ to Download App.");
+            DrawHelpText("Press ~INPUT_CONTEXT~ to take the file.");
 
             if (Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.Context))
                 StartDownloadSequence(player, currentChar);
@@ -420,7 +427,6 @@ namespace VClone.Unlock
             Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Menu_Accept", theme.PhoneSoundSet, true);
 
             AttachDownloadPhone(player);
-            GTA.UI.Screen.ShowSubtitle("Downloading VClone app...", 2100);
         }
 
         private void TickDownloadSequence(Ped player)
@@ -473,8 +479,24 @@ namespace VClone.Unlock
                 _hackerPed = null;
             }
 
-            Notification.Show("~g~VClone App Installed.~s~ You can now clone vehicle keys.");
+            ShowBurnerSms("NO CALLER ID", string.Empty, "We're done here. Forget this number.");
             _downloading = false;
+        }
+
+        // dark silhouette anonymous burner sms card
+        private static void ShowBurnerSms(string sender, string subject, string body)
+        {
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_THEFEED_POST, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, body);
+            Function.Call(
+                Hash.END_TEXT_COMMAND_THEFEED_POST_MESSAGETEXT,
+                "CHAR_BLOCKED",
+                "CHAR_BLOCKED",
+                true,
+                1,
+                sender,
+                subject
+            );
         }
 
         private void AttachDownloadPhone(Ped player)
