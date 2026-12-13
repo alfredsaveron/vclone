@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -11,23 +10,26 @@ namespace VClone.Vehicles
 {
     public sealed class ClonedVehicleSellService
     {
-        private static readonly Vector3 LsiaCustomsPos = new Vector3(-1155.5f, -2007.1f, 13.2f);
-        private static readonly Vector3 LsiaExitPos = new Vector3(-1159.5f, -1991.5f, 13.2f);
-        private const float SellPromptRange = 14.0f;
+        private static readonly Vector3 LsiaSellPos = new Vector3(-1145.0f, -1992.0f, 13.2f);
+        private const float SellPromptRange = 6.5f;
         private const int SmsDelayMs = 30000;
         private const double SellCooldownMinutes = 15.0;
+        private const double RepairBlockMinutes = 5.0;
 
         private readonly HashSet<int> _clonedHandles = new HashSet<int>();
         private readonly HashSet<int> _smsSentHandles = new HashSet<int>();
+        private readonly HashSet<int> _repairedTooSoon = new HashSet<int>();
+        private readonly HashSet<int> _repairSmsSent = new HashSet<int>();
         private readonly Dictionary<int, int> _clonedAt = new Dictionary<int, int>();
+        private readonly Dictionary<int, DateTime> _clonedUtc = new Dictionary<int, DateTime>();
+        private readonly Dictionary<int, float> _lastBodyHealth = new Dictionary<int, float>();
+        private readonly Dictionary<int, float> _lastEngineHealth = new Dictionary<int, float>();
         private readonly Dictionary<int, int> _crashCounts = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _lastCrashAt = new Dictionary<int, int>();
         private readonly Random _rng = new Random();
 
         private Blip _lsiaBlip;
         private PlayableCharacter _blipOwner = PlayableCharacter.None;
-        private bool _menuDismissedForVisit;
-        private int _selectedIndex;
         private DateTime _lastSellUtc = DateTime.MinValue;
         private Vehicle _pendingDeleteVehicle;
         private int _pendingDeleteDeadline;
@@ -41,6 +43,9 @@ namespace VClone.Vehicles
             if (!_clonedAt.ContainsKey(vehicle.Handle))
             {
                 _clonedAt[vehicle.Handle] = Game.GameTime;
+                _clonedUtc[vehicle.Handle] = DateTime.UtcNow;
+                _lastBodyHealth[vehicle.Handle] = vehicle.BodyHealth;
+                _lastEngineHealth[vehicle.Handle] = vehicle.EngineHealth;
             }
         }
 
@@ -51,8 +56,6 @@ namespace VClone.Vehicles
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
                 RemoveBlip();
-                _menuDismissedForVisit = false;
-                _selectedIndex = 0;
                 return;
             }
 
@@ -60,7 +63,6 @@ namespace VClone.Vehicles
             if (veh == null || !veh.Exists() || !_clonedHandles.Contains(veh.Handle))
             {
                 RemoveBlip();
-                _menuDismissedForVisit = false;
                 return;
             }
 
@@ -83,107 +85,37 @@ namespace VClone.Vehicles
             }
 
             TrackVehicleCrash(veh);
+            TrackEarlyRepair(veh);
             TrySendDelayedLuxurySms(veh, theme);
 
-            if (Vector3.Distance(veh.Position, LsiaCustomsPos) > SellPromptRange)
-            {
-                _menuDismissedForVisit = false;
-                _selectedIndex = 0;
+            if (Vector3.Distance(veh.Position, LsiaSellPos) > SellPromptRange)
                 return;
-            }
 
-            if (_menuDismissedForVisit)
+            if (onCooldown)
                 return;
 
             int price = CalculateSellPrice(veh);
-            DrawCustomsMenu(price, onCooldown, remainingCooldown);
+            Screen.ShowHelpTextThisFrame("Press ~INPUT_CONTEXT~ to sell cloned vehicle ($" + price.ToString("N0") + ").");
 
-            if (Game.IsControlJustPressed(Control.FrontendUp) || Game.IsControlJustPressed(Control.FrontendDown))
+            if (Game.IsControlJustPressed(Control.Context))
             {
-                _selectedIndex = _selectedIndex == 0 ? 1 : 0;
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
-            }
-            else if (Game.IsControlJustPressed(Control.FrontendAccept))
-            {
-                if (_selectedIndex == 0)
+                if (_repairedTooSoon.Contains(veh.Handle))
                 {
-                    if (onCooldown)
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "ERROR", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                    if (_repairSmsSent.Add(veh.Handle))
                     {
-                        Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "ERROR", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                        SendSarcasticRepairSms(theme);
                     }
-                    else
-                    {
-                        SellVehicle(player, veh, price);
-                    }
+                    return;
                 }
-                else
-                {
-                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
-                    _menuDismissedForVisit = true;
-                }
-            }
-            else if (Game.IsControlJustPressed(Control.FrontendCancel))
-            {
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "BACK", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
-                _menuDismissedForVisit = true;
+
+                SellVehicle(player, veh, price);
             }
         }
 
         public void Dispose()
         {
             RemoveBlip();
-        }
-
-        private void DrawCustomsMenu(int price, bool onCooldown, TimeSpan remaining)
-        {
-            float x = 0.70f;
-            float y = 0.16f;
-            float width = 0.24f;
-
-            ContainerElement header = new ContainerElement(
-                new PointF(x * 1280f, y * 720f),
-                new SizeF(width * 1280f, 34f),
-                Color.FromArgb(220, 15, 15, 15)
-            );
-            header.Items.Add(new TextElement(
-                "LOS SANTOS CUSTOMS",
-                new PointF(10f, 6f),
-                0.36f,
-                Color.White,
-                GTA.UI.Font.ChaletLondon,
-                Alignment.Left
-            ));
-            header.Draw();
-
-            string sellLabel = onCooldown
-                ? "Sell (" + (int)remaining.TotalMinutes + "m " + remaining.Seconds.ToString("D2") + "s)"
-                : "Sell ($" + price.ToString("N0") + ")";
-
-            DrawMenuRow(x, y + 0.048f, width, sellLabel, _selectedIndex == 0, onCooldown);
-            DrawMenuRow(x, y + 0.092f, width, "Repair / Modify", _selectedIndex == 1, false);
-        }
-
-        private static void DrawMenuRow(float x, float y, float width, string label, bool selected, bool disabled)
-        {
-            Color bg = selected ? Color.FromArgb(235, 240, 240, 240) : Color.FromArgb(190, 20, 20, 20);
-            Color fg = disabled
-                ? (selected ? Color.FromArgb(255, 110, 110, 110) : Color.FromArgb(255, 130, 130, 130))
-                : (selected ? Color.Black : Color.White);
-
-            ContainerElement row = new ContainerElement(
-                new PointF(x * 1280f, y * 720f),
-                new SizeF(width * 1280f, 30f),
-                bg
-            );
-            row.Items.Add(new TextElement(
-                label,
-                new PointF(10f, 4f),
-                0.33f,
-                fg,
-                GTA.UI.Font.ChaletLondon,
-                Alignment.Left
-            ));
-            row.Draw();
         }
 
         private void TrySendDelayedLuxurySms(Vehicle veh, CharacterTheme theme)
@@ -212,7 +144,7 @@ namespace VClone.Vehicles
 
             RemoveBlip();
 
-            _lsiaBlip = World.CreateBlip(LsiaCustomsPos);
+            _lsiaBlip = World.CreateBlip(LsiaSellPos);
             _lsiaBlip.Sprite = (BlipSprite)402;
             _lsiaBlip.Color = theme.BlipColor;
             _lsiaBlip.Name = "Los Santos Customs";
@@ -273,10 +205,14 @@ namespace VClone.Vehicles
         {
             _clonedHandles.Remove(veh.Handle);
             _smsSentHandles.Remove(veh.Handle);
+            _repairedTooSoon.Remove(veh.Handle);
+            _repairSmsSent.Remove(veh.Handle);
             _clonedAt.Remove(veh.Handle);
+            _clonedUtc.Remove(veh.Handle);
+            _lastBodyHealth.Remove(veh.Handle);
+            _lastEngineHealth.Remove(veh.Handle);
             _crashCounts.Remove(veh.Handle);
             _lastCrashAt.Remove(veh.Handle);
-            _menuDismissedForVisit = false;
             _lastSellUtc = DateTime.UtcNow;
 
             Game.Player.Money += price;
@@ -286,6 +222,52 @@ namespace VClone.Vehicles
 
             _pendingDeleteVehicle = veh;
             _pendingDeleteDeadline = Game.GameTime + 4000;
+        }
+
+        private void TrackEarlyRepair(Vehicle veh)
+        {
+            if (_repairedTooSoon.Contains(veh.Handle))
+                return;
+
+            DateTime clonedTime;
+            if (!_clonedUtc.TryGetValue(veh.Handle, out clonedTime))
+                return;
+
+            float prevBody;
+            float prevEngine;
+            if (_lastBodyHealth.TryGetValue(veh.Handle, out prevBody) &&
+                _lastEngineHealth.TryGetValue(veh.Handle, out prevEngine))
+            {
+                bool repaired = veh.BodyHealth > prevBody + 50.0f || veh.EngineHealth > prevEngine + 50.0f;
+                if (repaired && (DateTime.UtcNow - clonedTime).TotalMinutes < RepairBlockMinutes)
+                {
+                    _repairedTooSoon.Add(veh.Handle);
+                }
+            }
+
+            _lastBodyHealth[veh.Handle] = veh.BodyHealth;
+            _lastEngineHealth[veh.Handle] = veh.EngineHealth;
+        }
+
+        private void SendSarcasticRepairSms(CharacterTheme theme)
+        {
+            if (theme != null)
+            {
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
+            }
+
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_THEFEED_POST, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, "Fresh bondo still wet and you want top dollar? Yeah, pass.");
+            Function.Call(
+                Hash.END_TEXT_COMMAND_THEFEED_POST_MESSAGETEXT,
+                "CHAR_DEFAULT",
+                "CHAR_DEFAULT",
+                false,
+                1,
+                "UNKNOWN",
+                string.Empty
+            );
+            Function.Call(Hash.END_TEXT_COMMAND_THEFEED_POST_TICKER, false, true);
         }
 
         private void TrackVehicleCrash(Vehicle veh)
