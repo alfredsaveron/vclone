@@ -20,7 +20,6 @@ namespace VClone.Vehicles
 
     public sealed class ClonedVehicleRegistry
     {
-        // keep cloned cars alive for 30 mins and cap pool at 8 so gta memory stays happy
         private const int RetentionDurationMs = 30 * 60 * 1000;
         private const int MaxSavedClonedCars = 8;
         private const int MaintenanceIntervalMs = 2000;
@@ -50,7 +49,6 @@ namespace VClone.Vehicles
             }
         }
 
-        // remember any car franklin drives so stepping out of another car doesnt re-lock his ride
         public void RememberPlayerDrivenVehicle(Vehicle vehicle)
         {
             if (vehicle == null || !vehicle.Exists())
@@ -106,7 +104,6 @@ namespace VClone.Vehicles
             return vehicle != null && FindRecordByHandle(vehicle.Handle) != null;
         }
 
-        // ready for chopshop milestone: removes sold car so player cant duplicate-sell it
         public void ConsumeVehicle(Vehicle vehicle)
         {
             if (vehicle == null)
@@ -171,14 +168,12 @@ namespace VClone.Vehicles
                     rec.LastPosition = veh.Position;
                     rec.LastHeading = veh.Heading;
 
-                    // gta clears mission flag when switching cars sometimes, re-pin it
                     if (!veh.IsPersistent)
                         PinAgainstDespawn(veh);
 
                     continue;
                 }
 
-                // if cutscene/streaming wiped entity before timer expired, restore it when player walks back near spot
                 if (player != null && player.Exists())
                     TryRestoreWipedVehicle(rec, player.Position);
             }
