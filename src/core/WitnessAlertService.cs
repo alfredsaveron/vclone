@@ -6,8 +6,8 @@ namespace VClone.Core
 {
     public static class WitnessAlertService
     {
-        private const float HearRange = 11.0f;
-        private const float SightRange = 24.0f;
+        private const float HearRange = 5.0f;
+        private const float SightRange = 12.0f;
         private const int CopPedType = 6;
 
         // nearby peds snitch and give 1 star if they hear/see glass break
@@ -20,10 +20,14 @@ namespace VClone.Core
             if (Entity.FromHandle(vehicleHandle) is Vehicle veh && veh.Exists())
                 crimePos = veh.Position;
 
+            bool sneaking = Function.Call<bool>(Hash.GET_PED_STEALTH_MOVEMENT, player.Handle);
+            float hearRange = sneaking ? HearRange * 0.5f : HearRange;
+            float sightRange = sneaking ? SightRange * 0.5f : SightRange;
+
             Ped[] nearbyPeds;
             try
             {
-                nearbyPeds = World.GetNearbyPeds(crimePos, SightRange);
+                nearbyPeds = World.GetNearbyPeds(crimePos, sightRange);
             }
             catch
             {
@@ -45,8 +49,8 @@ namespace VClone.Core
                     continue;
 
                 float dist = Vector3.Distance(crimePos, npc.Position);
-                bool heardGlass = dist <= HearRange;
-                bool sawSmash = dist <= SightRange
+                bool heardGlass = dist <= hearRange;
+                bool sawSmash = dist <= sightRange
                     && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, npc.Handle, player.Handle, 17);
 
                 if (!heardGlass && !sawSmash)
