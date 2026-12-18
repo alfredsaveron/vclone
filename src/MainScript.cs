@@ -24,6 +24,7 @@ namespace VClone
 
         private Vehicle _nearbyTarget;
         private int _nextTargetScanAt;
+        private int _consecutiveCloneWantedCount;
 
         public MainScript()
         {
@@ -93,9 +94,25 @@ namespace VClone
 
             if (outcome == MinigameOutcome.Succeeded)
             {
+                int wantedBefore = Game.Player.WantedLevel;
                 _entryController.CompleteClonedEntry(player, cloneTarget);
                 ApplyRestrictedZoneWanted(player.Position);
                 WitnessAlertService.CheckAndAlert(player, cloneTarget.Handle);
+
+                if (Game.Player.WantedLevel > wantedBefore)
+                {
+                    _consecutiveCloneWantedCount++;
+                    if (_consecutiveCloneWantedCount >= 2)
+                    {
+                        _consecutiveCloneWantedCount = 0;
+                        SendHackerHeatSms(CharacterTheme.For(CharacterTheme.Identify(player)));
+                    }
+                }
+                else
+                {
+                    _consecutiveCloneWantedCount = 0;
+                }
+
                 _sellService.RegisterClonedVehicle(cloneTarget, CharacterTheme.For(CharacterTheme.Identify(player)));
             }
             else if (outcome == MinigameOutcome.Cancelled)
@@ -143,6 +160,27 @@ namespace VClone
                     _nearbyTarget = null;
                     break;
             }
+        }
+
+        private static void SendHackerHeatSms(CharacterTheme theme)
+        {
+            if (theme != null)
+            {
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", theme.PhoneSoundSet, true);
+            }
+
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_THEFEED_POST, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, "Too much noise. Cool it.");
+            Function.Call(
+                Hash.END_TEXT_COMMAND_THEFEED_POST_MESSAGETEXT,
+                "CHAR_MP_FM_CONTACT",
+                "CHAR_MP_FM_CONTACT",
+                false,
+                1,
+                "UNKNOWN",
+                string.Empty
+            );
+            Function.Call(Hash.END_TEXT_COMMAND_THEFEED_POST_TICKER, false, true);
         }
 
         private static readonly Vector3[] RestrictedCloneZones =
